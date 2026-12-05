@@ -10,6 +10,7 @@ export type QuestLifecycleStatus =
 
 export interface Quest {
   id: string;
+  dbId?: string;
   title: string;
   shortTitle?: string;
   description: string;
@@ -28,8 +29,10 @@ export interface Quest {
 
 export interface QuestSubmission {
   id: string;
+  dbId?: string;
   questId: string;
   memberUsername: string;
+  memberId?: string;
   submittedAt: string;
   notes: string;
   link?: string;
@@ -42,6 +45,7 @@ export type ProjectStatus = 'Open' | 'In Progress' | 'Completed';
 
 export interface ProjectTask {
   id: string;
+  dbId?: string;
   title: string;
   status: 'todo' | 'doing' | 'done';
   assignee: string;
@@ -56,6 +60,7 @@ export interface ProjectMilestone {
 
 export interface ProjectApplication {
   id: string;
+  memberId?: string;
   applicant: string;
   flag: string;
   avatarId: string;
@@ -82,6 +87,8 @@ export interface ProjectComment {
 
 export interface GuildProject {
   id: string;
+  dbId?: string;
+  ownerId?: string;
   title: string;
   tagline: string;
   description: string;
@@ -104,6 +111,7 @@ export interface GuildProject {
 
 export interface GuildEvent {
   id: string;
+  dbId?: string;
   title: string;
   description: string;
   isoStart: string;
@@ -186,6 +194,7 @@ export interface GuildReply {
 
 export interface GuildPost {
   id: string;
+  dbId?: string;
   tab: Exclude<GuildHallTab, 'Polls' | 'Activity'>;
   author: string;
   country: string;
@@ -213,6 +222,8 @@ export interface ActivityItem {
 
 export interface PollOption {
   id: string;
+  dbId?: string;
+  pollDbId?: string;
   label: string;
   votes: number;
 }
@@ -271,4 +282,5 @@ export interface UserProfile {
   availableForTeam: boolean;
   isPublic: boolean;
   openTableOptedIn: boolean;
+  role?: 'member' | 'reviewer' | 'moderator' | 'council';
 }

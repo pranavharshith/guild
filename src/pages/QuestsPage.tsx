@@ -45,6 +45,7 @@ const CATEGORY_STYLE: Record<QuestCategory, { pillBg: string; artBg: string; dot
 
 export const QuestsPage: React.FC = () => {
   const {
+    currentUser,
     quests,
     questLifecycle,
     joinedQuestIds,
@@ -87,14 +88,18 @@ export const QuestsPage: React.FC = () => {
     setSubmitLink(existing?.link || '');
   };
 
-  const handleCompleteSubmit = (e: React.FormEvent) => {
+  const handleCompleteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeQuest) return;
-    submitQuest(
+    const res = await submitQuest(
       activeQuest.id,
       submitNotes.trim() || 'Completed quest deliverables!',
       submitLink.trim() || undefined,
     );
+    if (!res.ok) {
+      setJoinNotice(res.error || 'Submission failed.');
+      return;
+    }
     setActiveQuest(null);
   };
 
@@ -161,6 +166,11 @@ export const QuestsPage: React.FC = () => {
       </div>
 
       {/* Category Filter Pills */}
+      {joinNotice && !activeQuest && (
+        <div className="mb-4 p-3.5 rounded-2xl bg-[#FEF2F2] border-2 border-[#FCA5A5] text-xs sm:text-sm font-bold text-[#B91C1C]">
+          {joinNotice}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2.5 mb-7">
         {CATEGORIES.map((cat) => {
           const isActive = selectedCategory === cat;
@@ -296,8 +306,8 @@ export const QuestsPage: React.FC = () => {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      const res = joinQuest(quest.id);
+                    onClick={async () => {
+                      const res = await joinQuest(quest.id);
                       if (!res.ok) {
                         setJoinNotice(res.reason || 'Could not claim slot');
                       } else {
@@ -502,34 +512,42 @@ export const QuestsPage: React.FC = () => {
                     </a>
                   )}
 
-                  <input
-                    type="text"
-                    value={reviewFeedback[sub.id] || ''}
-                    onChange={(e) =>
-                      setReviewFeedback((prev) => ({ ...prev, [sub.id]: e.target.value }))
-                    }
-                    placeholder="Optional reviewer note or feedback..."
-                    className="w-full px-3 py-2 rounded-xl border border-[#DCE4F0] text-xs bg-white"
-                  />
+                  {currentUser && sub.memberUsername === currentUser.username ? (
+                    <div className="p-2.5 rounded-xl bg-[#EFF6FF] text-xs font-bold text-[#185ADB] text-center">
+                      Your submission — awaiting review by another guild reviewer
+                    </div>
+                  ) : (
+                    <>
+                      <input
+                        type="text"
+                        value={reviewFeedback[sub.id] || ''}
+                        onChange={(e) =>
+                          setReviewFeedback((prev) => ({ ...prev, [sub.id]: e.target.value }))
+                        }
+                        placeholder="Optional reviewer note or feedback..."
+                        className="w-full px-3 py-2 rounded-xl border border-[#DCE4F0] text-xs bg-white"
+                      />
 
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        reviewSubmission(sub.id, 'Changes Requested', reviewFeedback[sub.id])
-                      }
-                      className="guild-pill-btn bg-white border-2 border-[#FCA5A5] text-[#B91C1C] px-4 py-2 text-xs"
-                    >
-                      Request Changes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => reviewSubmission(sub.id, 'Approved', reviewFeedback[sub.id])}
-                      className="guild-pill-btn bg-[#22C55E] hover:bg-[#16A34A] text-white border-2 border-[#162447] px-5 py-2 text-xs shadow-[0_2px_0_0_#162447]"
-                    >
-                      Approve &amp; Credit XP
-                    </button>
-                  </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void reviewSubmission(sub.id, 'Changes Requested', reviewFeedback[sub.id])
+                          }
+                          className="guild-pill-btn bg-white border-2 border-[#FCA5A5] text-[#B91C1C] px-4 py-2 text-xs"
+                        >
+                          Request Changes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void reviewSubmission(sub.id, 'Approved', reviewFeedback[sub.id])}
+                          className="guild-pill-btn bg-[#22C55E] hover:bg-[#16A34A] text-white border-2 border-[#162447] px-5 py-2 text-xs shadow-[0_2px_0_0_#162447]"
+                        >
+                          Approve &amp; Credit XP
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             })}

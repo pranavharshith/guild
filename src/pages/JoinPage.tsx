@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, AtSign, Globe2, Lock, Mail, Shield, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  AtSign,
+  CheckCircle2,
+  Globe2,
+  Lock,
+  Mail,
+  Shield,
+  Sparkles,
+} from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
 import { COUNTRIES_LIST } from '../data/members';
 import { JoinGlobeArt, MemberAvatar } from '../components/illustrations/GuildArtwork';
@@ -23,6 +33,9 @@ export const JoinPage: React.FC = () => {
 
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [step, setStep] = useState<1 | 2>(1);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [emailConfirmationSent, setEmailConfirmationSent] = useState(false);
 
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -45,11 +58,19 @@ export const JoinPage: React.FC = () => {
 
   const handleStep1Continue = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    if (supabaseConnected && password.length < 6) {
+      setFormError('Password must be at least 6 characters.');
+      return;
+    }
     setStep(2);
   };
 
   const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
+    setFormError(null);
+
     const countryObj =
       COUNTRIES_LIST.find((c) => c.name === selectedCountry) || COUNTRIES_LIST[0];
     const customTags = interestsInput
@@ -62,7 +83,7 @@ export const JoinPage: React.FC = () => {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    await joinGuild({
+    const res = await joinGuild({
       username: username.trim() || 'NewExplorer',
       email: email.trim(),
       password: password.trim() || undefined,
@@ -75,12 +96,28 @@ export const JoinPage: React.FC = () => {
       isPublic,
     });
 
+    setSubmitting(false);
+    if (!res.ok) {
+      setFormError(res.error || 'Could not create account.');
+      return;
+    }
+    if (res.needsEmailConfirmation) {
+      setEmailConfirmationSent(true);
+      return;
+    }
     navigate('/my-base');
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    await loginDemoUser(loginHandle, loginPassword || undefined);
+    setSubmitting(true);
+    setFormError(null);
+    const res = await loginDemoUser(loginHandle, loginPassword || undefined);
+    setSubmitting(false);
+    if (!res.ok) {
+      setFormError(res.error || 'Invalid credentials.');
+      return;
+    }
     navigate('/my-base');
   };
 
@@ -103,7 +140,35 @@ export const JoinPage: React.FC = () => {
 
       {/* Centered Account Card */}
       <div className="guild-card p-6 sm:p-8 bg-white max-w-xl mx-auto">
-        {mode === 'signup' ? (
+        {formError && (
+          <div className="mb-4 p-3 rounded-2xl bg-[#FEF2F2] border border-[#FCA5A5] text-xs font-bold text-[#B91C1C]">
+            {formError}
+          </div>
+        )}
+
+        {emailConfirmationSent ? (
+          <div className="text-center space-y-4 py-4">
+            <CheckCircle2 className="w-12 h-12 text-[#22C55E] mx-auto" />
+            <h2 className="font-display font-black text-2xl text-[#162447]">
+              Confirm Your Email Address
+            </h2>
+            <p className="text-sm text-[#475569]">
+              We sent a verification link to <strong>{email}</strong>. Click the link in your inbox,
+              then log in below to enter your Guild Base!
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setEmailConfirmationSent(false);
+                setMode('login');
+                setLoginHandle(email);
+              }}
+              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-3 text-sm border-2 border-[#162447]"
+            >
+              Go to Log In →
+            </button>
+          </div>
+        ) : mode === 'signup' ? (
           step === 1 ? (
             <form onSubmit={handleStep1Continue} className="space-y-4">
               <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#64748B]">
@@ -116,6 +181,8 @@ export const JoinPage: React.FC = () => {
                 <input
                   type="text"
                   required
+                  minLength={2}
+                  maxLength={32}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Choose a username"
@@ -140,10 +207,11 @@ export const JoinPage: React.FC = () => {
                   <Lock className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
+                    required
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Create password (min 6 chars for Supabase Auth)"
+                    placeholder="Create password (min 6 characters)"
                     className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
                   />
                 </div>
@@ -176,7 +244,10 @@ export const JoinPage: React.FC = () => {
                 Already a member?{' '}
                 <button
                   type="button"
-                  onClick={() => setMode('login')}
+                  onClick={() => {
+                    setFormError(null);
+                    setMode('login');
+                  }}
                   className="text-[#185ADB] font-extrabold hover:underline cursor-pointer"
                 >
                   Log in
@@ -278,18 +349,19 @@ export const JoinPage: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
+                disabled={submitting}
+                className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-60 text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
               >
-                Create Account &amp; Enter Base <ArrowRight className="w-4 h-4" />
+                {submitting ? 'Creating Account...' : 'Create Account & Enter Base'}{' '}
+                <ArrowRight className="w-4 h-4" />
               </button>
             </form>
           )
         ) : (
           <form onSubmit={handleLogin} className="space-y-4">
             <p className="text-sm text-[#475569]">
-              Enter a member username (e.g. <strong>LunaRaven</strong>, <strong>Zenith</strong>,{' '}
-              <strong>SakuraDev</strong>), email, or leave blank to sign in as{' '}
-              <strong>PranavHarshith</strong>.
+              Sign in with your email and password, or enter a demo member username (e.g.{' '}
+              <strong>LunaRaven</strong>) to preview.
             </p>
             <div className="relative">
               <AtSign className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
@@ -297,7 +369,7 @@ export const JoinPage: React.FC = () => {
                 type="text"
                 value={loginHandle}
                 onChange={(e) => setLoginHandle(e.target.value)}
-                placeholder="Username or email"
+                placeholder="Email or username"
                 className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
               />
             </div>
@@ -309,7 +381,7 @@ export const JoinPage: React.FC = () => {
                   type="password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Password (if using Supabase email auth)"
+                  placeholder="Password (required for email sign-in)"
                   className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
                 />
               </div>
@@ -317,9 +389,10 @@ export const JoinPage: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
+              disabled={submitting}
+              className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-60 text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
             >
-              Enter My Base <ArrowRight className="w-4 h-4" />
+              {submitting ? 'Signing In...' : 'Enter My Base'} <ArrowRight className="w-4 h-4" />
             </button>
 
             <p className="text-center text-xs font-semibold text-[#64748B] pt-2">
@@ -327,6 +400,7 @@ export const JoinPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  setFormError(null);
                   setMode('signup');
                   setStep(1);
                 }}
