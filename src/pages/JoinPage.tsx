@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   Lock,
   Mail,
   Shield,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
@@ -26,6 +28,8 @@ const INTEREST_PRESETS = [
   'Open Source',
   'Writing',
 ];
+
+const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim();
 
 export const JoinPage: React.FC = () => {
   const { joinGuild, loginDemoUser, supabaseConnected } = useGuild();
@@ -50,6 +54,16 @@ export const JoinPage: React.FC = () => {
   const [loginHandle, setLoginHandle] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
+  // Cloudflare Turnstile CAPTCHA state
+  const turnstileRef = useRef<TurnstileInstance | undefined>(undefined);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaMessage, setCaptchaMessage] = useState<string | null>(null);
+
+  const resetCaptcha = () => {
+    setCaptchaToken(null);
+    turnstileRef.current?.reset();
+  };
+
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
@@ -63,13 +77,20 @@ export const JoinPage: React.FC = () => {
       setFormError('Password must be at least 6 characters.');
       return;
     }
+    resetCaptcha();
     setStep(2);
   };
 
   const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setFormError(null);
+
+    if (supabaseConnected && TURNSTILE_SITE_KEY && !captchaToken) {
+      setFormError('Please complete the human verification check before creating your account.');
+      return;
+    }
+
+    setSubmitting(true);
 
     const countryObj =
       COUNTRIES_LIST.find((c) => c.name === selectedCountry) || COUNTRIES_LIST[0];
@@ -83,43 +104,128 @@ export const JoinPage: React.FC = () => {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const res = await joinGuild({
-      username: username.trim() || 'NewExplorer',
-      email: email.trim(),
-      password: password.trim() || undefined,
-      country: countryObj.name,
-      flag: countryObj.flag,
-      avatarId: selectedAvatar,
-      interests: combined,
-      skills: combined.slice(0, 3),
-      languages: langs.length ? langs : ['English'],
-      isPublic,
-    });
+    try {
+      const res = await joinGuild({
+        username: username.trim() || 'NewExplorer',
+        email: email.trim(),
+        password: password.trim() || undefined,
+        captchaToken: captchaToken ?? undefined,
+        country: countryObj.name,
+        flag: countryObj.flag,
+        avatarId: selectedAvatar,
+        interests: combined,
+        skills: combined.slice(0, 3),
+        languages: langs.length ? langs : ['English'],
+        isPublic,
+      });
 
-    setSubmitting(false);
-    if (!res.ok) {
-      setFormError(res.error || 'Could not create account.');
-      return;
+      if (!res.ok) {
+        setFormError(res.error || 'Could not create account.');
+        return;
+      }
+      if (res.needsEmailConfirmation) {
+        setEmailConfirmationSent(true);
+        return;
+      }
+      navigate('/my-base');
+    } finally {
+      setSubmitting(false);
+      resetCaptcha();
     }
-    if (res.needsEmailConfirmation) {
-      setEmailConfirmationSent(true);
-      return;
-    }
-    navigate('/my-base');
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setFormError(null);
-    const res = await loginDemoUser(loginHandle, loginPassword || undefined);
-    setSubmitting(false);
-    if (!res.ok) {
-      setFormError(res.error || 'Invalid credentials.');
+
+    const isEmailLogin = supabaseConnected && loginHandle.includes('@');
+    if (isEmailLogin && TURNSTILE_SITE_KEY && !captchaToken) {
+      setFormError('Please complete the human verification check before signing in.');
       return;
     }
-    navigate('/my-base');
+
+    setSubmitting(true);
+    try {
+      const res = await loginDemoUser(
+        loginHandle,
+        loginPassword || undefined,
+        captchaToken ?? undefined,
+      );
+      if (!res.ok) {
+        setFormError(res.error || 'Invalid credentials.');
+        return;
+      }
+      navigate('/my-base');
+    } finally {
+      setSubmitting(false);
+      resetCaptcha();
+    }
   };
+
+  const renderTurnstileBox = () => {
+    if (!supabaseConnected) return null;
+
+    if (!TURNSTILE_SITE_KEY) {
+      return (
+        <div className="p-3.5 rounded-2xl bg-[#FFFBEB] border-2 border-[#FDE68A] text-xs font-semibold text-[#92400E] flex items-start gap-2">
+          <ShieldCheck className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+          <span>
+            Cloudflare Turnstile Site Key (<code>VITE_TURNSTILE_SITE_KEY</code>) is not configured in
+            this environment yet. Add your public Site Key to <code>.env.local</code> or GitHub
+            Actions Secrets.
+          </span>
+        </div>
+      );
+    }
+
+    return (
+      <div className="p-3.5 rounded-2xl bg-[#FFFDF8] border-2 border-[#DCE4F0] space-y-2">
+        <div className="flex items-center justify-between text-xs font-bold text-[#475569]">
+          <span className="inline-flex items-center gap-1.5 text-[#162447]">
+            <ShieldCheck className="w-4 h-4 text-[#185ADB]" /> Human Verification
+          </span>
+          {captchaToken ? (
+            <span className="text-[#16A34A] font-extrabold">Verified ✓</span>
+          ) : (
+            <span className="text-[#64748B]">Required</span>
+          )}
+        </div>
+
+        <div className="flex justify-center overflow-hidden">
+          <Turnstile
+            ref={turnstileRef}
+            siteKey={TURNSTILE_SITE_KEY}
+            options={{ theme: 'light', size: 'flexible' }}
+            onSuccess={(token) => {
+              setCaptchaToken(token);
+              setCaptchaMessage(null);
+            }}
+            onExpire={() => {
+              setCaptchaToken(null);
+              setCaptchaMessage('Verification expired — please verify again.');
+            }}
+            onTimeout={() => {
+              setCaptchaToken(null);
+              setCaptchaMessage('Verification timed out — please retry.');
+            }}
+            onError={() => {
+              setCaptchaToken(null);
+              setCaptchaMessage('Security check failed to load. Please retry.');
+            }}
+          />
+        </div>
+
+        {captchaMessage && (
+          <div className="text-xs font-bold text-[#B91C1C] text-center">{captchaMessage}</div>
+        )}
+      </div>
+    );
+  };
+
+  const signupBlockedByCaptcha = Boolean(supabaseConnected && TURNSTILE_SITE_KEY && !captchaToken);
+  const loginBlockedByCaptcha = Boolean(
+    supabaseConnected && loginHandle.includes('@') && TURNSTILE_SITE_KEY && !captchaToken,
+  );
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
@@ -162,6 +268,7 @@ export const JoinPage: React.FC = () => {
                 setEmailConfirmationSent(false);
                 setMode('login');
                 setLoginHandle(email);
+                resetCaptcha();
               }}
               className="guild-pill-btn bg-[#185ADB] text-white px-6 py-3 text-sm border-2 border-[#162447]"
             >
@@ -246,6 +353,7 @@ export const JoinPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setFormError(null);
+                    resetCaptcha();
                     setMode('login');
                   }}
                   className="text-[#185ADB] font-extrabold hover:underline cursor-pointer"
@@ -259,12 +367,15 @@ export const JoinPage: React.FC = () => {
               <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#64748B]">
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
+                  onClick={() => {
+                    resetCaptcha();
+                    setStep(1);
+                  }}
                   className="inline-flex items-center gap-1 text-[#185ADB] hover:underline cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Back
                 </button>
-                <span>Step 2 of 2 · Customize (Optional)</span>
+                <span>Step 2 of 2 · Customize &amp; Verify</span>
               </div>
 
               <div>
@@ -347,12 +458,18 @@ export const JoinPage: React.FC = () => {
                 </span>
               </label>
 
+              {renderTurnstileBox()}
+
               <button
                 type="submit"
-                disabled={submitting}
-                className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-60 text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
+                disabled={submitting || signupBlockedByCaptcha}
+                className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-50 disabled:cursor-not-allowed text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
               >
-                {submitting ? 'Creating Account...' : 'Create Account & Enter Base'}{' '}
+                {submitting
+                  ? 'Creating Account...'
+                  : signupBlockedByCaptcha
+                    ? 'Complete Verification Above'
+                    : 'Create Account & Enter Base'}{' '}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
@@ -387,12 +504,19 @@ export const JoinPage: React.FC = () => {
               </div>
             )}
 
+            {loginHandle.includes('@') && renderTurnstileBox()}
+
             <button
               type="submit"
-              disabled={submitting}
-              className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-60 text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
+              disabled={submitting || loginBlockedByCaptcha}
+              className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-50 disabled:cursor-not-allowed text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
             >
-              {submitting ? 'Signing In...' : 'Enter My Base'} <ArrowRight className="w-4 h-4" />
+              {submitting
+                ? 'Signing In...'
+                : loginBlockedByCaptcha
+                  ? 'Complete Verification Above'
+                  : 'Enter My Base'}{' '}
+              <ArrowRight className="w-4 h-4" />
             </button>
 
             <p className="text-center text-xs font-semibold text-[#64748B] pt-2">
@@ -401,6 +525,7 @@ export const JoinPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setFormError(null);
+                  resetCaptcha();
                   setMode('signup');
                   setStep(1);
                 }}

@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@marsidev/react-turnstile": "^1.6.4",
     "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

@@ -187,6 +187,7 @@ interface JoinPayload {
   username: string;
   email: string;
   password?: string;
+  captchaToken?: string;
   country: string;
   flag: string;
   avatarId: string;
@@ -236,7 +237,7 @@ interface GuildContextValue extends GuildState {
   connectSupabase: (url: string, anonKey: string) => Promise<boolean>;
   disconnectSupabase: () => void;
   joinGuild: (payload: JoinPayload) => Promise<JoinResult>;
-  loginDemoUser: (usernameOrEmail?: string, password?: string) => Promise<LoginResult>;
+  loginDemoUser: (usernameOrEmail?: string, password?: string, captchaToken?: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
   joinQuest: (questId: string) => Promise<{ ok: boolean; reason?: string }>;
@@ -820,6 +821,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         password: payload.password,
         options: {
           emailRedirectTo: window.location.origin + window.location.pathname,
+          captchaToken: payload.captchaToken,
           data: {
             username: cleanUsername,
             country: payload.country,
@@ -940,12 +942,17 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return { ok: true };
   };
 
-  const loginDemoUser = async (usernameOrEmail?: string, password?: string): Promise<LoginResult> => {
+  const loginDemoUser = async (
+    usernameOrEmail?: string,
+    password?: string,
+    captchaToken?: string,
+  ): Promise<LoginResult> => {
     const sb = getSupabaseClient();
     if (sb && usernameOrEmail?.includes('@') && password) {
       const { data, error } = await sb.auth.signInWithPassword({
         email: usernameOrEmail.trim(),
         password,
+        options: { captchaToken },
       });
       if (error) {
         setLastError(error.message);
