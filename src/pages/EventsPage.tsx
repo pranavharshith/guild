@@ -185,31 +185,30 @@ export const EventsPage: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadIcs(evt)}
+                  className="guild-pill-btn px-3.5 py-2 rounded-full bg-[#F8FAFC] border-2 border-[#DCE4F0] hover:border-[#185ADB] text-xs font-extrabold text-[#162447] cursor-pointer whitespace-nowrap"
+                  title="Download .ics Calendar Invite"
+                  aria-label={`Download .ics calendar invite for ${evt.title}`}
+                >
+                  <Download className="w-3.5 h-3.5 text-[#185ADB]" />
+                  <span>Add (.ics)</span>
+                </button>
                 {!evt.isPast && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadIcs(evt)}
-                      className="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#DCE4F0] hover:border-[#185ADB] flex items-center justify-center text-[#162447] cursor-pointer"
-                      title="Export .ics Calendar Invite"
-                      aria-label="Download .ics calendar invite"
-                    >
-                      <Download className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleEventReminder(evt.id)}
-                      className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
-                        hasReminder
-                          ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#D97706]'
-                          : 'bg-[#F8FAFC] border-[#DCE4F0] text-[#64748B] hover:border-[#185ADB]'
-                      }`}
-                      title={hasReminder ? 'Reminder enabled' : 'Set reminder'}
-                      aria-label="Toggle event reminder"
-                    >
-                      <Bell className={`w-4 h-4 ${hasReminder ? 'fill-current' : ''}`} />
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => toggleEventReminder(evt.id)}
+                    className={`w-9 h-9 rounded-full border-2 flex items-center justify-center cursor-pointer transition-colors ${
+                      hasReminder
+                        ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#D97706]'
+                        : 'bg-[#F8FAFC] border-[#DCE4F0] text-[#64748B] hover:border-[#185ADB]'
+                    }`}
+                    title={hasReminder ? 'Reminder enabled' : 'Set reminder'}
+                    aria-label="Toggle event reminder"
+                  >
+                    <Bell className={`w-4 h-4 ${hasReminder ? 'fill-current' : ''}`} />
+                  </button>
                 )}
 
                 {evt.isPast ? (

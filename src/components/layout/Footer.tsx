@@ -36,66 +36,52 @@ export const Footer: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center gap-6 text-sm font-semibold text-blue-100">
               <Link
                 to="/"
-                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                onClick={() => window.scrollTo(0, 0)}
                 className="hover:text-[#FFD43B] transition-colors"
               >
                 About
               </Link>
               <Link
                 to="/ranks"
-                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                onClick={() => window.scrollTo(0, 0)}
                 className="hover:text-[#FFD43B] transition-colors"
               >
-                Rules & Ranks
+                Rules &amp; Ranks
               </Link>
               <Link
                 to="/guild-hall"
-                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                onClick={() => window.scrollTo(0, 0)}
                 className="hover:text-[#FFD43B] transition-colors"
               >
                 Guild Hall
               </Link>
               <Link
                 to="/events"
-                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                onClick={() => window.scrollTo(0, 0)}
                 className="hover:text-[#FFD43B] transition-colors"
               >
                 Events
               </Link>
               <Link
                 to="/join"
-                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                onClick={() => window.scrollTo(0, 0)}
                 className="hover:text-[#FFD43B] transition-colors"
               >
-                Contact & Join
+                Contact &amp; Join
               </Link>
             </div>
 
-            {/* Social Icons */}
+            {/* Repository Link (external verified link only; no placeholder social icons) */}
             <div className="flex items-center gap-3">
               <a
                 href="https://github.com/pranavharshith/guild"
                 target="_blank"
                 rel="noreferrer"
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-[#185ADB] flex items-center justify-center text-xs font-bold transition-colors"
+                className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-[#185ADB] inline-flex items-center gap-1.5 text-xs font-bold transition-colors"
                 aria-label="GitHub Repository"
               >
-                GH
+                GitHub
               </a>
-              <Link
-                to="/guild-hall"
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-[#FF7A1A] flex items-center justify-center text-xs font-bold transition-colors"
-                aria-label="Community Discord"
-              >
-                DC
-              </Link>
-              <Link
-                to="/events"
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-[#34D399] hover:text-[#162447] flex items-center justify-center text-xs font-bold transition-colors"
-                aria-label="Global Stream"
-              >
-                YT
-              </Link>
             </div>
           </div>
 

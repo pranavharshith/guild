@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
@@ -8,6 +9,7 @@ import {
   Megaphone,
   MessageSquare,
   Pin,
+  Search,
   Send,
   Sparkles,
   Star,
@@ -45,6 +47,7 @@ export const GuildHallPage: React.FC = () => {
   } = useGuild();
 
   const [activeTab, setActiveTab] = useState<GuildHallTab>('Announcements');
+  const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
   const [composerText, setComposerText] = useState('');
   const [selectedPollOption, setSelectedPollOption] = useState<string>(
@@ -55,14 +58,22 @@ export const GuildHallPage: React.FC = () => {
   const [reportTarget, setReportTarget] = useState<GuildPost | null>(null);
   const [reportReason, setReportReason] = useState('');
 
-  const filteredPosts =
-    activeTab === 'Announcements'
-      ? posts.filter((p) => p.tab === 'Announcements')
-      : activeTab === 'Discussions'
-        ? posts.filter((p) => p.tab === 'Discussions')
-        : activeTab === 'Introductions'
-          ? posts.filter((p) => p.tab === 'Introductions')
-          : posts;
+  const filteredPosts = useMemo(() => {
+    const tabPosts =
+      activeTab === 'Announcements'
+        ? posts.filter((p) => p.tab === 'Announcements')
+        : activeTab === 'Discussions'
+          ? posts.filter((p) => p.tab === 'Discussions')
+          : activeTab === 'Introductions'
+            ? posts.filter((p) => p.tab === 'Introductions')
+            : posts;
+
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return tabPosts;
+    return tabPosts.filter((p) =>
+      `${p.author} ${p.country} ${p.content} ${p.tag ?? ''}`.toLowerCase().includes(q),
+    );
+  }, [posts, activeTab, searchQuery]);
 
   const paginatedPosts = filteredPosts.slice(0, visibleLimit);
   const hasMorePosts = filteredPosts.length > visibleLimit;
@@ -159,27 +170,29 @@ export const GuildHallPage: React.FC = () => {
       {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-4">
-          {/* Official Guild Welcome Card */}
-          <div className="rounded-3xl bg-[#FFFBEB] border-2 border-[#F59E0B] p-5 sm:p-6 shadow-[0_4px_0_0_#FDE68A]">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#FFD43B] border border-[#162447] flex items-center justify-center shrink-0">
-                  <Megaphone className="w-4 h-4 text-[#162447]" />
+          {activeTab === 'Announcements' && (
+            /* Official Guild Welcome Card */
+            <div className="rounded-3xl bg-[#FFFBEB] border-2 border-[#F59E0B] p-5 sm:p-6 shadow-[0_4px_0_0_#FDE68A]">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#FFD43B] border border-[#162447] flex items-center justify-center shrink-0">
+                    <Megaphone className="w-4 h-4 text-[#162447]" />
+                  </div>
+                  <h2 className="font-display font-black text-xl text-[#162447]">
+                    Welcome to Guild Base!
+                  </h2>
                 </div>
-                <h2 className="font-display font-black text-xl text-[#162447]">
-                  Welcome to Guild Base!
-                </h2>
+                <Star className="w-6 h-6 text-[#F59E0B] fill-[#FFD43B] shrink-0" />
               </div>
-              <Star className="w-6 h-6 text-[#F59E0B] fill-[#FFD43B] shrink-0" />
+              <p className="text-sm sm:text-base text-[#334155] mt-2.5 leading-relaxed">
+                A global home for dreamers, builders and explorers. Introduce yourself, start a discussion, or share what you are creating!
+              </p>
+              <div className="mt-3 flex items-center justify-between text-xs font-bold text-[#64748B]">
+                <span>— Guild Base</span>
+                <span>Pinned</span>
+              </div>
             </div>
-            <p className="text-sm sm:text-base text-[#334155] mt-2.5 leading-relaxed">
-              A global home for dreamers, builders and explorers. Introduce yourself, start a discussion, or share what you are creating!
-            </p>
-            <div className="mt-3 flex items-center justify-between text-xs font-bold text-[#64748B]">
-              <span>— Guild Base</span>
-              <span>Pinned</span>
-            </div>
-          </div>
+          )}
 
           {activeTab === 'Activity' ? (
             <div className="guild-card p-6 bg-white space-y-3">
@@ -208,60 +221,113 @@ export const GuildHallPage: React.FC = () => {
               )}
             </div>
           ) : activeTab === 'Polls' ? (
-            <div className="guild-card p-6 bg-white">
-              <h3 className="font-display font-black text-xl text-[#162447] mb-1">
-                Community Poll: Next Guild-Wide Event Theme?
-              </h3>
-              <p className="text-sm text-[#64748B] mb-5">
-                Every signed-in member gets one vote ({totalVotes} total {totalVotes === 1 ? 'vote' : 'votes'}).
-              </p>
-              <div className="space-y-3">
-                {pollOptions.map((opt) => {
-                  const pct = totalVotes ? Math.round((opt.votes / totalVotes) * 100) : 0;
-                  const isVoted = votedPollOptionId === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPollOption(opt.id);
-                        void votePoll(opt.id);
-                      }}
-                      className={`w-full text-left p-4 rounded-2xl border-2 transition-all cursor-pointer ${
-                        isVoted
-                          ? 'border-[#185ADB] bg-[#EFF6FF]'
-                          : 'border-[#DCE4F0] hover:border-[#185ADB] bg-white'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-sm font-bold text-[#162447] mb-2">
-                        <span>
-                          {opt.label} {isVoted && '✓ (Your Vote)'}
-                        </span>
-                        <span className="text-[#185ADB]">
-                          {pct}% ({opt.votes} {opt.votes === 1 ? 'vote' : 'votes'})
-                        </span>
-                      </div>
-                      <div className="w-full h-2.5 rounded-full bg-[#E2E8F0] overflow-hidden">
-                        <div
-                          className="h-full bg-[#185ADB] rounded-full transition-all duration-300"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
+            <div className="guild-card p-6 bg-white space-y-5">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[11px] font-extrabold text-[#185ADB] mb-2">
+                  <BarChart3 className="w-3.5 h-3.5" /> ACTIVE GUILD POLL
+                </div>
+                <h2 className="font-display font-black text-2xl text-[#162447]">
+                  Next Guild-Wide Event Theme?
+                </h2>
+                <p className="text-sm text-[#64748B] mt-1">
+                  Every signed-in member gets one vote ({totalVotes} total {totalVotes === 1 ? 'vote' : 'votes'}).
+                </p>
               </div>
+
+              {pollOptions.length === 0 ? (
+                <p className="text-sm text-[#64748B]">
+                  No community polls are open right now.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {pollOptions.map((opt) => {
+                    const pct = totalVotes ? Math.round((opt.votes / totalVotes) * 100) : 0;
+                    const isSelected = selectedPollOption === opt.id;
+                    const isVoted = votedPollOptionId === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSelectedPollOption(opt.id)}
+                        className={`w-full text-left p-4 rounded-2xl border-2 transition-all cursor-pointer ${
+                          isSelected || isVoted
+                            ? 'border-[#185ADB] bg-[#EFF6FF]'
+                            : 'border-[#DCE4F0] hover:border-[#185ADB] bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-sm font-bold text-[#162447] mb-2">
+                          <span>
+                            {opt.label} {isVoted && '✓ (Your Vote)'}
+                          </span>
+                          <span className="text-[#185ADB]">
+                            {pct}% ({opt.votes} {opt.votes === 1 ? 'vote' : 'votes'})
+                          </span>
+                        </div>
+                        <div className="w-full h-2.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+                          <div
+                            className="h-full bg-[#185ADB] rounded-full transition-all duration-300"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+                    {currentUser ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedPollOption) void votePoll(selectedPollOption);
+                        }}
+                        className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                      >
+                        {votedPollOptionId ? 'Update My Vote' : 'Cast Vote'}
+                      </button>
+                    ) : (
+                      <Link
+                        to="/join"
+                        className="guild-pill-btn bg-[#FFD43B] text-[#162447] px-5 py-2.5 text-xs font-extrabold border-2 border-[#162447]"
+                      >
+                        Sign in on Join the Guild to vote →
+                      </Link>
+                    )}
+                    <span className="text-xs font-semibold text-[#64748B]">
+                      {totalVotes} total responses recorded
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <>
+              {/* Search & Filter Posts */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-[#64748B] absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setVisibleLimit(PAGE_SIZE);
+                  }}
+                  placeholder={`Search ${activeTab.toLowerCase()} by keyword, author, or country...`}
+                  aria-label="Search Guild Hall posts"
+                  className="w-full pl-11 pr-4 py-2.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-medium bg-white"
+                />
+              </div>
               {/* Feed Posts */}
               {paginatedPosts.length === 0 ? (
                 <div className="guild-card p-8 bg-white text-center space-y-2">
                   <p className="font-display font-black text-lg text-[#162447]">
-                    No {activeTab.toLowerCase()} yet
+                    {searchQuery.trim()
+                      ? `No ${activeTab.toLowerCase()} match "${searchQuery.trim()}"`
+                      : `No ${activeTab.toLowerCase()} yet`}
                   </p>
                   <p className="text-sm text-[#64748B]">
-                    Be the first member to post in {activeTab} using the composer below!
+                    {searchQuery.trim()
+                      ? 'Try a different keyword or clear your search filter.'
+                      : `Be the first member to post in ${activeTab} using the composer below!`}
                   </p>
                 </div>
               ) : (
