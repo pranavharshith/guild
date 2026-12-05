@@ -1,570 +1,745 @@
-import React, { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import {
-  ArrowLeft,
+  AlertCircle,
   ArrowRight,
-  AtSign,
   CheckCircle2,
-  Globe2,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
   Lock,
   Mail,
-  Shield,
   ShieldCheck,
   Sparkles,
+  UserPlus,
 } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
+import { getRankForXp } from '../data/ranks';
 import { COUNTRIES_LIST } from '../data/members';
 import { JoinGlobeArt, MemberAvatar } from '../components/illustrations/GuildArtwork';
 
-const AVATAR_CHOICES = ['pranav', 'lunaraven', 'zenith', 'sakuradev', 'devarjun', 'mateosol'];
-const INTEREST_PRESETS = [
-  'Web Dev',
-  'Design',
-  'Game Dev',
-  'AI / ML',
-  'Creative Art',
-  'Audio & Music',
-  'Open Source',
-  'Writing',
-];
-
 const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim();
 
+const AVATAR_OPTIONS = [
+  { id: 'pranav', label: 'Explorer' },
+  { id: 'zenith', label: 'Cobalt' },
+  { id: 'devarjun', label: 'Amber' },
+  { id: 'lunaraven', label: 'Violet' },
+  { id: 'sakuradev', label: 'Rose' },
+  { id: 'rizwen', label: 'Emerald' },
+  { id: 'meera', label: 'Sunset' },
+  { id: 'mateosol', label: 'Sky' },
+  { id: 'elenav', label: 'Marigold' },
+  { id: 'kai', label: 'Indigo' },
+];
+
+const INTEREST_OPTIONS = [
+  'Web Apps',
+  'UI/UX Design',
+  'Game Dev',
+  'Open Source',
+  'Climate Tech',
+  'AI & ML',
+  'Community Building',
+  '3D & Illustration',
+  'Writing & Docs',
+  'Mentorship',
+];
+
+const SKILL_OPTIONS = [
+  'TypeScript',
+  'React',
+  'Python',
+  'Figma',
+  'Design Systems',
+  'Rust',
+  'Game Design',
+  'Cloud & DevOps',
+  'Technical Writing',
+  'Product Strategy',
+];
+
+function evaluatePassword(pw: string) {
+  return {
+    minLength: pw.length >= 12,
+    hasUpper: /[A-Z]/.test(pw),
+    hasLower: /[a-z]/.test(pw),
+    hasNumber: /[0-9]/.test(pw),
+    hasSpecial: /[^A-Za-z0-9]/.test(pw),
+  };
+}
+
 export const JoinPage: React.FC = () => {
-  const { joinGuild, loginDemoUser, supabaseConnected } = useGuild();
+  const { currentUser, joinGuild, loginDemoUser, supabaseConnected } = useGuild();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
-  const [step, setStep] = useState<1 | 2>(1);
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [emailConfirmationSent, setEmailConfirmationSent] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
 
+  // Signup form fields
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [selectedCountry, setSelectedCountry] = useState(COUNTRIES_LIST[0].name);
-  const [selectedAvatar, setSelectedAvatar] = useState(AVATAR_CHOICES[0]);
-  const [interestsInput, setInterestsInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [countryName, setCountryName] = useState('India');
+  const [avatarId, setAvatarId] = useState('pranav');
+  const [selectedInterests, setSelectedInterests] = useState<string[]>(['Web Apps', 'Open Source']);
+  const [selectedSkills, setSelectedSkills] = useState<string[]>(['TypeScript', 'React']);
   const [languagesInput, setLanguagesInput] = useState('English');
-  const [selectedTags, setSelectedTags] = useState<string[]>(['Web Dev', 'Design']);
   const [isPublic, setIsPublic] = useState(true);
+  const [showCustomize, setShowCustomize] = useState(false);
 
-  const [loginHandle, setLoginHandle] = useState('');
+  // Login form fields
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
 
   // Cloudflare Turnstile CAPTCHA state
-  const turnstileRef = useRef<TurnstileInstance | undefined>(undefined);
+  const turnstileRef = useRef<TurnstileInstance | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const [captchaMessage, setCaptchaMessage] = useState<string | null>(null);
+  const [captchaError, setCaptchaError] = useState<string | null>(null);
+
+  const passwordChecks = useMemo(() => evaluatePassword(password), [password]);
+  const isPasswordStrong =
+    passwordChecks.minLength &&
+    passwordChecks.hasUpper &&
+    passwordChecks.hasLower &&
+    passwordChecks.hasNumber &&
+    passwordChecks.hasSpecial;
+
+  const selectedCountry = useMemo(
+    () => COUNTRIES_LIST.find((c) => c.name === countryName) || { name: countryName, flag: '🌍' },
+    [countryName],
+  );
 
   const resetCaptcha = () => {
     setCaptchaToken(null);
+    setCaptchaError(null);
     turnstileRef.current?.reset();
   };
 
-  const toggleTag = (tag: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
-    );
+  const toggleChip = (item: string, list: string[], setter: (next: string[]) => void) => {
+    if (list.includes(item)) {
+      setter(list.filter((i) => i !== item));
+    } else if (list.length < 5) {
+      setter([...list, item]);
+    }
   };
 
-  const passwordChecks = [
-    { ok: password.length >= 12, label: '12+ chars' },
-    { ok: /[a-z]/.test(password), label: 'a-z' },
-    { ok: /[A-Z]/.test(password), label: 'A-Z' },
-    { ok: /[0-9]/.test(password), label: '0-9' },
-    { ok: /[^A-Za-z0-9]/.test(password), label: 'symbol' },
-  ];
-  const isStrongPassword = passwordChecks.every((c) => c.ok);
-
-  const handleStep1Continue = (e: React.FormEvent) => {
+  const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
-    if (supabaseConnected && !isStrongPassword) {
-      setFormError(
-        'Password must be at least 12 characters with uppercase, lowercase, a number, and a special character.',
+    setErrorMsg(null);
+
+    if (username.trim().length < 2) {
+      setErrorMsg('Please choose a username of at least 2 characters.');
+      return;
+    }
+    if (!email.trim().includes('@')) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+    if (!isPasswordStrong) {
+      setErrorMsg(
+        'Please use a stronger password (at least 12 characters with uppercase, lowercase, number, and special character).',
       );
       return;
     }
-    resetCaptcha();
-    setStep(2);
-  };
-
-  const handleCreateAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-
-    if (supabaseConnected && TURNSTILE_SITE_KEY && !captchaToken) {
-      setFormError('Please complete the human verification check before creating your account.');
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      setErrorMsg('Please complete the Cloudflare Turnstile verification check before creating your account.');
       return;
     }
 
     setSubmitting(true);
-
-    const countryObj =
-      COUNTRIES_LIST.find((c) => c.name === selectedCountry) || COUNTRIES_LIST[0];
-    const customTags = interestsInput
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const combined = Array.from(new Set([...selectedTags, ...customTags]));
-    const langs = languagesInput
+    const parsedLanguages = languagesInput
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
 
-    try {
-      const res = await joinGuild({
-        username: username.trim() || 'NewExplorer',
-        email: email.trim(),
-        password: password.trim() || undefined,
-        captchaToken: captchaToken ?? undefined,
-        country: countryObj.name,
-        flag: countryObj.flag,
-        avatarId: selectedAvatar,
-        interests: combined,
-        skills: combined.slice(0, 3),
-        languages: langs.length ? langs : ['English'],
-        isPublic,
-      });
+    const res = await joinGuild({
+      username: username.trim(),
+      email: email.trim(),
+      password,
+      captchaToken: captchaToken || undefined,
+      country: selectedCountry.name,
+      flag: selectedCountry.flag,
+      avatarId,
+      interests: selectedInterests.length > 0 ? selectedInterests : ['Open Source'],
+      skills: selectedSkills.length > 0 ? selectedSkills : ['Collaboration'],
+      languages: parsedLanguages.length > 0 ? parsedLanguages : ['English'],
+      isPublic,
+    });
+    setSubmitting(false);
 
-      if (!res.ok) {
-        setFormError(res.error || 'Could not create account.');
-        return;
-      }
-      if (res.needsEmailConfirmation) {
-        setEmailConfirmationSent(true);
-        return;
-      }
-      navigate('/my-base');
-    } finally {
-      setSubmitting(false);
+    if (!res.ok) {
       resetCaptcha();
+      setErrorMsg(res.error || 'Could not create your Guild Base account. Please try again.');
+      return;
     }
+
+    if (res.needsEmailConfirmation) {
+      setConfirmationEmail(email.trim());
+      resetCaptcha();
+      return;
+    }
+
+    navigate('/my-base');
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
+    setErrorMsg(null);
 
-    const isEmailLogin = supabaseConnected && loginHandle.includes('@');
-    if (isEmailLogin && TURNSTILE_SITE_KEY && !captchaToken) {
-      setFormError('Please complete the human verification check before signing in.');
+    if (!loginEmail.trim().includes('@')) {
+      setErrorMsg('Please enter your account email address.');
+      return;
+    }
+    if (!loginPassword) {
+      setErrorMsg('Please enter your password.');
+      return;
+    }
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      setErrorMsg('Please complete the Cloudflare Turnstile verification check before signing in.');
       return;
     }
 
     setSubmitting(true);
-    try {
-      const res = await loginDemoUser(
-        loginHandle,
-        loginPassword || undefined,
-        captchaToken ?? undefined,
-      );
-      if (!res.ok) {
-        setFormError(res.error || 'Invalid credentials.');
-        return;
-      }
-      navigate('/my-base');
-    } finally {
-      setSubmitting(false);
+    const res = await loginDemoUser(loginEmail.trim(), loginPassword, captchaToken || undefined);
+    setSubmitting(false);
+
+    if (!res.ok) {
       resetCaptcha();
+      setErrorMsg(res.error || 'Could not sign in. Please check your credentials.');
+      return;
     }
+
+    navigate('/my-base');
   };
 
-  const renderTurnstileBox = () => {
-    if (!supabaseConnected) return null;
-
-    if (!TURNSTILE_SITE_KEY) {
-      return (
-        <div className="p-3.5 rounded-2xl bg-[#FFFBEB] border-2 border-[#FDE68A] text-xs font-semibold text-[#92400E] flex items-start gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-          <span>
-            Cloudflare Turnstile Site Key (<code>VITE_TURNSTILE_SITE_KEY</code>) is not configured in
-            this environment yet. Add your public Site Key to <code>.env.local</code> or GitHub
-            Actions Secrets.
-          </span>
-        </div>
-      );
-    }
-
+  if (currentUser) {
     return (
-      <div className="p-3.5 rounded-2xl bg-[#FFFDF8] border-2 border-[#DCE4F0] space-y-2">
-        <div className="flex items-center justify-between text-xs font-bold text-[#475569]">
-          <span className="inline-flex items-center gap-1.5 text-[#162447]">
-            <ShieldCheck className="w-4 h-4 text-[#185ADB]" /> Human Verification
-          </span>
-          {captchaToken ? (
-            <span className="text-[#16A34A] font-extrabold">Verified ✓</span>
-          ) : (
-            <span className="text-[#64748B]">Required</span>
-          )}
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-10 pb-16">
+        <div className="guild-brutal-card p-8 bg-white text-center space-y-4">
+          <div className="flex justify-center">
+            <MemberAvatar avatarId={currentUser.avatarId} size="xl" />
+          </div>
+          <h1 className="font-display font-black text-3xl text-[#162447]">
+            Welcome back, {currentUser.username} {currentUser.flag}
+          </h1>
+          <p className="text-sm sm:text-base text-[#475569]">
+            You are already signed in to Guild Base ({getRankForXp(currentUser.xp).name} ·{' '}
+            {currentUser.xp.toLocaleString()} XP).
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Link
+              to="/my-base"
+              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm inline-flex items-center gap-2"
+            >
+              Open My Base <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              to="/quests"
+              className="guild-pill-btn bg-[#FFD43B] text-[#162447] border-2 border-[#162447] px-6 py-2.5 text-sm"
+            >
+              Explore Quests
+            </Link>
+          </div>
         </div>
-
-        <div className="flex justify-center overflow-hidden">
-          <Turnstile
-            ref={turnstileRef}
-            siteKey={TURNSTILE_SITE_KEY}
-            options={{ theme: 'light', size: 'flexible' }}
-            onSuccess={(token) => {
-              setCaptchaToken(token);
-              setCaptchaMessage(null);
-            }}
-            onExpire={() => {
-              setCaptchaToken(null);
-              setCaptchaMessage('Verification expired — please verify again.');
-            }}
-            onTimeout={() => {
-              setCaptchaToken(null);
-              setCaptchaMessage('Verification timed out — please retry.');
-            }}
-            onError={() => {
-              setCaptchaToken(null);
-              setCaptchaMessage('Security check failed to load. Please retry.');
-            }}
-          />
-        </div>
-
-        {captchaMessage && (
-          <div className="text-xs font-bold text-[#B91C1C] text-center">{captchaMessage}</div>
-        )}
       </div>
     );
-  };
-
-  const signupBlockedByCaptcha = Boolean(supabaseConnected && TURNSTILE_SITE_KEY && !captchaToken);
-  const loginBlockedByCaptcha = Boolean(
-    supabaseConnected && loginHandle.includes('@') && TURNSTILE_SITE_KEY && !captchaToken,
-  );
+  }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
-      {/* Header Banner */}
-      <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 mb-7">
-        <div>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-14 space-y-6">
+      {/* Banner */}
+      <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
+        <div className="space-y-2 text-center md:text-left">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFD43B] border-2 border-[#162447] text-xs font-extrabold text-[#162447]">
+            <Sparkles className="w-3.5 h-3.5" /> GLOBAL GUILD PASSPORT
+          </div>
           <h1 className="font-display font-black uppercase text-4xl sm:text-5xl text-[#162447] tracking-tight">
-            {mode === 'signup' ? 'JOIN THE GUILD' : 'WELCOME BACK'}
+            {mode === 'signup' ? 'JOIN THE GUILD' : 'SIGN IN TO GUILD BASE'}
           </h1>
-          <p className="text-base sm:text-lg font-medium text-[#475569] mt-1">
-            {mode === 'signup'
-              ? 'Be part of something bigger.'
-              : 'Step right back into your base.'}
+          <p className="text-sm sm:text-base font-medium text-[#475569] max-w-xl">
+            Claim your global guild identity, take on real quests, build projects with teammates across borders, and track verified XP.
           </p>
         </div>
-        <JoinGlobeArt className="w-36 h-28 sm:w-44 sm:h-36 shrink-0" />
+        <JoinGlobeArt className="w-40 h-32 sm:w-48 sm:h-36 shrink-0" />
       </div>
 
-      {/* Centered Account Card */}
-      <div className="guild-card p-6 sm:p-8 bg-white max-w-xl mx-auto">
-        {formError && (
-          <div className="mb-4 p-3 rounded-2xl bg-[#FEF2F2] border border-[#FCA5A5] text-xs font-bold text-[#B91C1C]">
-            {formError}
+      {/* Email confirmation state */}
+      {confirmationEmail ? (
+        <div className="guild-brutal-card p-8 bg-white max-w-2xl mx-auto text-center space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#DCFCE7] border-2 border-[#16A34A] flex items-center justify-center">
+            <Mail className="w-7 h-7 text-[#15803D]" />
           </div>
-        )}
-
-        {emailConfirmationSent ? (
-          <div className="text-center space-y-4 py-4">
-            <CheckCircle2 className="w-12 h-12 text-[#22C55E] mx-auto" />
-            <h2 className="font-display font-black text-2xl text-[#162447]">
-              Confirm Your Email Address
-            </h2>
-            <p className="text-sm text-[#475569]">
-              We sent a verification link to <strong>{email}</strong>. Click the link in your inbox,
-              then log in below to enter your Guild Base!
-            </p>
+          <h2 className="font-display font-black text-2xl text-[#162447]">Check your inbox</h2>
+          <p className="text-sm text-[#475569] max-w-md mx-auto">
+            We sent a verification link to <strong className="text-[#162447]">{confirmationEmail}</strong>. Confirm your email to activate your Guild Passport and then sign in.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
             <button
               type="button"
               onClick={() => {
-                setEmailConfirmationSent(false);
+                setConfirmationEmail(null);
                 setMode('login');
-                setLoginHandle(email);
-                resetCaptcha();
+                setLoginEmail(confirmationEmail);
               }}
-              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-3 text-sm border-2 border-[#162447]"
+              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm"
             >
-              Go to Log In →
+              Go to Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmationEmail(null)}
+              className="guild-pill-btn bg-[#FFFDF8] text-[#162447] border-2 border-[#DCE4F0] px-5 py-2.5 text-sm"
+            >
+              Back
             </button>
           </div>
-        ) : mode === 'signup' ? (
-          step === 1 ? (
-            <form onSubmit={handleStep1Continue} className="space-y-4">
-              <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#64748B]">
-                <span>Step 1 of 2 · Essential Identity</span>
-                <span className="text-[#185ADB]">Quick Start</span>
-              </div>
+        </div>
+      ) : (
+        <div className="max-w-2xl mx-auto">
+          {/* Mode Switcher */}
+          <div className="flex justify-center gap-2 mb-5">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signup');
+                setErrorMsg(null);
+                resetCaptcha();
+              }}
+              className={`guild-pill-btn px-6 py-2.5 text-sm border-2 ${
+                mode === 'signup'
+                  ? 'bg-[#185ADB] text-white border-[#162447] shadow-[0_3px_0_#162447]'
+                  : 'bg-white text-[#162447] border-[#DCE4F0]'
+              }`}
+            >
+              <UserPlus className="w-4 h-4" /> Create Account
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setErrorMsg(null);
+                resetCaptcha();
+              }}
+              className={`guild-pill-btn px-6 py-2.5 text-sm border-2 ${
+                mode === 'login'
+                  ? 'bg-[#185ADB] text-white border-[#162447] shadow-[0_3px_0_#162447]'
+                  : 'bg-white text-[#162447] border-[#DCE4F0]'
+              }`}
+            >
+              <Lock className="w-4 h-4" /> Sign In
+            </button>
+          </div>
 
-              <div className="relative">
-                <AtSign className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={32}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Choose a username"
-                  className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
-                />
+          <div className="guild-brutal-card p-6 sm:p-8 bg-white space-y-5">
+            {!supabaseConnected && (
+              <div className="p-3.5 rounded-2xl bg-[#FEF2F2] border-2 border-[#EF4444] text-xs font-bold text-[#991B1B] flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Backend configuration (`VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`) is missing in this build environment. Authentication requires a connected Supabase project.
+                </span>
               </div>
+            )}
 
-              <div className="relative">
-                <Mail className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Your email address (kept private)"
-                  className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
-                />
+            {errorMsg && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-2xl bg-[#FEF2F2] border-2 border-[#EF4444] text-sm font-bold text-[#991B1B] flex items-start gap-2.5"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
               </div>
+            )}
 
-              {supabaseConnected && (
-                <div className="space-y-2">
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+            {mode === 'signup' ? (
+              <form onSubmit={handleSignup} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="join-username"
+                      className="block text-xs font-extrabold uppercase tracking-wide text-[#162447] mb-1.5"
+                    >
+                      Guild Handle *
+                    </label>
                     <input
-                      type="password"
+                      id="join-username"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={32}
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="Choose a username"
+                      className="w-full px-4 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-medium bg-[#FFFDF8]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="join-country"
+                      className="block text-xs font-extrabold uppercase tracking-wide text-[#162447] mb-1.5"
+                    >
+                      Country *
+                    </label>
+                    <select
+                      id="join-country"
+                      value={countryName}
+                      onChange={(e) => setCountryName(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-bold text-[#162447] bg-[#FFFDF8]"
+                    >
+                      {COUNTRIES_LIST.map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.flag} {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="join-email"
+                    className="block text-xs font-extrabold uppercase tracking-wide text-[#162447] mb-1.5"
+                  >
+                    Email Address *
+                  </label>
+                  <input
+                    id="join-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full px-4 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-medium bg-[#FFFDF8]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="join-password"
+                    className="block text-xs font-extrabold uppercase tracking-wide text-[#162447] mb-1.5"
+                  >
+                    Password (12+ characters) *
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="join-password"
+                      type={showPassword ? 'text' : 'password'}
                       required
                       minLength={12}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Create strong password (12+ chars)"
-                      className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+                      placeholder="Create a strong 12+ character password"
+                      className="w-full pl-4 pr-11 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-medium bg-[#FFFDF8]"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#162447] cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
-                  <div className="flex flex-wrap gap-1.5 px-1">
-                    {passwordChecks.map((c) => (
+
+                  {/* Strong Password Rules */}
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {[
+                      { ok: passwordChecks.minLength, label: '12+ chars' },
+                      { ok: passwordChecks.hasUpper, label: 'Uppercase A–Z' },
+                      { ok: passwordChecks.hasLower, label: 'Lowercase a–z' },
+                      { ok: passwordChecks.hasNumber, label: 'Number 0–9' },
+                      { ok: passwordChecks.hasSpecial, label: 'Symbol !@#$' },
+                    ].map((rule) => (
                       <span
-                        key={c.label}
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
-                          c.ok
-                            ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#15803D]'
-                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]'
+                        key={rule.label}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                          rule.ok
+                            ? 'bg-[#DCFCE7] text-[#15803D] border-[#22C55E]'
+                            : 'bg-[#F8FAFC] text-[#64748B] border-[#DCE4F0]'
                         }`}
                       >
-                        {c.ok ? '✓ ' : ''}
-                        {c.label}
+                        <CheckCircle2 className="w-3 h-3" /> {rule.label}
                       </span>
                     ))}
                   </div>
                 </div>
-              )}
 
-              <div className="relative">
-                <Globe2 className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
-                <select
-                  value={selectedCountry}
-                  onChange={(e) => setSelectedCountry(e.target.value)}
-                  aria-label="Select your country"
-                  className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
-                >
-                  {COUNTRIES_LIST.map((c) => (
-                    <option key={c.name} value={c.name}>
-                      {c.flag} {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                {/* Optional Avatar & Interests customization */}
+                <div className="rounded-2xl border-2 border-[#E2E8F0] bg-[#FFFDF8] p-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomize((v) => !v)}
+                    className="w-full flex items-center justify-between text-xs font-extrabold uppercase tracking-wide text-[#162447] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <MemberAvatar avatarId={avatarId} size="sm" />
+                      Customize Avatar, Skills &amp; Visibility (Optional)
+                    </span>
+                    {showCustomize ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </button>
 
-              <button
-                type="submit"
-                className="w-full mt-2 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
-              >
-                Continue <ArrowRight className="w-4 h-4" />
-              </button>
+                  {showCustomize && (
+                    <div className="mt-4 pt-4 border-t border-[#E2E8F0] space-y-4">
+                      <div>
+                        <div className="text-xs font-extrabold text-[#162447] mb-2">Choose Passport Avatar</div>
+                        <div className="grid grid-cols-5 gap-2">
+                          {AVATAR_OPTIONS.map((av) => (
+                            <button
+                              key={av.id}
+                              type="button"
+                              onClick={() => setAvatarId(av.id)}
+                              className={`p-2 rounded-xl border-2 flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                                avatarId === av.id
+                                  ? 'border-[#185ADB] bg-[#EFF6FF]'
+                                  : 'border-[#DCE4F0] bg-white hover:border-[#94A3B8]'
+                              }`}
+                            >
+                              <MemberAvatar avatarId={av.id} size="sm" />
+                              <span className="text-[10px] font-bold text-[#162447]">{av.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
 
-              <p className="text-center text-xs font-semibold text-[#64748B] pt-2">
-                Already a member?{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFormError(null);
-                    resetCaptcha();
-                    setMode('login');
-                  }}
-                  className="text-[#185ADB] font-extrabold hover:underline cursor-pointer"
-                >
-                  Log in
-                </button>
-              </p>
-            </form>
-          ) : (
-            <form onSubmit={handleCreateAccount} className="space-y-4">
-              <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#64748B]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetCaptcha();
-                    setStep(1);
-                  }}
-                  className="inline-flex items-center gap-1 text-[#185ADB] hover:underline cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Back
-                </button>
-                <span>Step 2 of 2 · Customize &amp; Verify</span>
-              </div>
+                      <div>
+                        <div className="text-xs font-extrabold text-[#162447] mb-1.5">
+                          Interests (up to 5)
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {INTEREST_OPTIONS.map((item) => {
+                            const active = selectedInterests.includes(item);
+                            return (
+                              <button
+                                key={item}
+                                type="button"
+                                onClick={() => toggleChip(item, selectedInterests, setSelectedInterests)}
+                                className={`px-2.5 py-1 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-[#185ADB] text-white border-[#162447]'
+                                    : 'bg-white text-[#475569] border-[#DCE4F0]'
+                                }`}
+                              >
+                                {item}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
 
-              <div>
-                <label className="block text-xs font-extrabold uppercase text-[#64748B] mb-2">
-                  Choose your explorer avatar
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  {AVATAR_CHOICES.map((av) => (
-                    <button
-                      key={av}
-                      type="button"
-                      onClick={() => setSelectedAvatar(av)}
-                      className={`p-1 rounded-full transition-all cursor-pointer ${
-                        selectedAvatar === av
-                          ? 'ring-3 ring-[#185ADB] scale-105'
-                          : 'opacity-75 hover:opacity-100'
-                      }`}
-                      aria-label={`Select avatar ${av}`}
-                    >
-                      <MemberAvatar avatarId={av} size="md" />
-                    </button>
-                  ))}
+                      <div>
+                        <div className="text-xs font-extrabold text-[#162447] mb-1.5">
+                          Skills (up to 5)
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {SKILL_OPTIONS.map((item) => {
+                            const active = selectedSkills.includes(item);
+                            return (
+                              <button
+                                key={item}
+                                type="button"
+                                onClick={() => toggleChip(item, selectedSkills, setSelectedSkills)}
+                                className={`px-2.5 py-1 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-[#FF7A1A] text-white border-[#162447]'
+                                    : 'bg-white text-[#475569] border-[#DCE4F0]'
+                                }`}
+                              >
+                                {item}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="join-languages"
+                          className="block text-xs font-extrabold text-[#162447] mb-1"
+                        >
+                          Languages (comma-separated)
+                        </label>
+                        <input
+                          id="join-languages"
+                          type="text"
+                          value={languagesInput}
+                          onChange={(e) => setLanguagesInput(e.target.value)}
+                          placeholder="English, Japanese, Spanish"
+                          className="w-full px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs font-medium bg-white"
+                        />
+                      </div>
+
+                      <label className="flex items-center gap-2 text-xs font-bold text-[#162447] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isPublic}
+                          onChange={(e) => setIsPublic(e.target.checked)}
+                          className="accent-[#185ADB] w-4 h-4"
+                        />
+                        Show my profile in the public Member Directory
+                      </label>
+                    </div>
+                  )}
                 </div>
-              </div>
 
-              <div>
-                <div className="relative mb-2.5">
-                  <Sparkles className="w-4 h-4 text-[#FF7A1A] absolute left-4 top-1/2 -translate-y-1/2" />
+                {/* Human Verification (Cloudflare Turnstile) */}
+                <div className="rounded-2xl border-2 border-[#DCE4F0] bg-[#F8FAFC] p-4 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-extrabold text-[#162447]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-[#185ADB]" /> Human Verification
+                    </span>
+                    {captchaToken ? (
+                      <span className="text-[#15803D]">Verified ✓</span>
+                    ) : (
+                      <span className="text-[#64748B]">Required before submission</span>
+                    )}
+                  </div>
+
+                  {TURNSTILE_SITE_KEY ? (
+                    <div className="pt-1">
+                      <Turnstile
+                        ref={turnstileRef}
+                        siteKey={TURNSTILE_SITE_KEY}
+                        options={{ theme: 'light' }}
+                        onSuccess={(token) => {
+                          setCaptchaToken(token);
+                          setCaptchaError(null);
+                        }}
+                        onExpire={() => {
+                          setCaptchaToken(null);
+                        }}
+                        onError={() => {
+                          setCaptchaToken(null);
+                          setCaptchaError('Verification challenge could not load. Please retry.');
+                        }}
+                      />
+                      {captchaError && (
+                        <p className="text-xs font-bold text-[#DC2626] mt-1">{captchaError}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#B45309] font-semibold">
+                      Cloudflare Turnstile site key (`VITE_TURNSTILE_SITE_KEY`) is not configured in this build.
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || (Boolean(TURNSTILE_SITE_KEY) && !captchaToken)}
+                  className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#1447B8] disabled:opacity-50 disabled:cursor-not-allowed text-white border-2 border-[#162447] py-3.5 text-base font-black shadow-[0_4px_0_#162447] justify-center"
+                >
+                  {submitting ? 'Creating Account...' : 'Create Account →'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="login-email"
+                    className="block text-xs font-extrabold uppercase tracking-wide text-[#162447] mb-1.5"
+                  >
+                    Email Address *
+                  </label>
                   <input
-                    type="text"
-                    value={interestsInput}
-                    onChange={(e) => setInterestsInput(e.target.value)}
-                    placeholder="Custom interests or skills (optional)"
-                    className="w-full pl-11 pr-4 py-3 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+                    id="login-email"
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full px-4 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-medium bg-[#FFFDF8]"
                   />
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {INTEREST_PRESETS.map((tag) => {
-                    const active = selectedTags.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => toggleTag(tag)}
-                        className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#185ADB] text-white border-[#162447]'
-                            : 'bg-[#FDF6E9] text-[#475569] border-[#DCE4F0] hover:border-[#185ADB]'
-                        }`}
-                      >
-                        {tag}
-                      </button>
-                    );
-                  })}
+
+                <div>
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-extrabold uppercase tracking-wide text-[#162447] mb-1.5"
+                  >
+                    Password *
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="login-password"
+                      type={showLoginPassword ? 'text' : 'password'}
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full pl-4 pr-11 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-medium bg-[#FFFDF8]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword((v) => !v)}
+                      aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#162447] cursor-pointer"
+                    >
+                      {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#64748B] mb-1">
-                  Languages spoken (for cross-border matching)
-                </label>
-                <input
-                  type="text"
-                  value={languagesInput}
-                  onChange={(e) => setLanguagesInput(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-2xl border-2 border-[#DCE4F0] text-sm font-semibold bg-[#FFFDF8]"
-                />
-              </div>
+                {/* Human Verification (Cloudflare Turnstile) */}
+                <div className="rounded-2xl border-2 border-[#DCE4F0] bg-[#F8FAFC] p-4 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-extrabold text-[#162447]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-[#185ADB]" /> Human Verification
+                    </span>
+                    {captchaToken ? (
+                      <span className="text-[#15803D]">Verified ✓</span>
+                    ) : (
+                      <span className="text-[#64748B]">Required to sign in</span>
+                    )}
+                  </div>
 
-              <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#FDF6E9] border border-[#E8DEC8] text-xs font-semibold text-[#334155] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isPublic}
-                  onChange={(e) => setIsPublic(e.target.checked)}
-                  className="accent-[#185ADB] mt-0.5"
-                />
-                <span>
-                  <Shield className="w-3.5 h-3.5 inline mr-1 text-[#185ADB]" />
-                  List my profile in the public Member Directory (your email is never shown publicly)
-                </span>
-              </label>
+                  {TURNSTILE_SITE_KEY ? (
+                    <div className="pt-1">
+                      <Turnstile
+                        ref={turnstileRef}
+                        siteKey={TURNSTILE_SITE_KEY}
+                        options={{ theme: 'light' }}
+                        onSuccess={(token) => {
+                          setCaptchaToken(token);
+                          setCaptchaError(null);
+                        }}
+                        onExpire={() => {
+                          setCaptchaToken(null);
+                        }}
+                        onError={() => {
+                          setCaptchaToken(null);
+                          setCaptchaError('Verification challenge could not load. Please retry.');
+                        }}
+                      />
+                      {captchaError && (
+                        <p className="text-xs font-bold text-[#DC2626] mt-1">{captchaError}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#B45309] font-semibold">
+                      Cloudflare Turnstile site key (`VITE_TURNSTILE_SITE_KEY`) is not configured in this build.
+                    </p>
+                  )}
+                </div>
 
-              {renderTurnstileBox()}
-
-              <button
-                type="submit"
-                disabled={submitting || signupBlockedByCaptcha}
-                className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-50 disabled:cursor-not-allowed text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
-              >
-                {submitting
-                  ? 'Creating Account...'
-                  : signupBlockedByCaptcha
-                    ? 'Complete Verification Above'
-                    : 'Create Account & Enter Base'}{' '}
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
-          )
-        ) : (
-          <form onSubmit={handleLogin} className="space-y-4">
-            <p className="text-sm text-[#475569]">
-              Sign in with your email and password, or enter a demo member username (e.g.{' '}
-              <strong>LunaRaven</strong>) to preview.
-            </p>
-            <div className="relative">
-              <AtSign className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={loginHandle}
-                onChange={(e) => setLoginHandle(e.target.value)}
-                placeholder="Email or username"
-                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
-              />
-            </div>
-
-            {supabaseConnected && (
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Password (required for email sign-in)"
-                  className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
-                />
-              </div>
+                <button
+                  type="submit"
+                  disabled={submitting || (Boolean(TURNSTILE_SITE_KEY) && !captchaToken)}
+                  className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#1447B8] disabled:opacity-50 disabled:cursor-not-allowed text-white border-2 border-[#162447] py-3.5 text-base font-black shadow-[0_4px_0_#162447] justify-center"
+                >
+                  {submitting ? 'Signing In...' : 'Sign In →'}
+                </button>
+              </form>
             )}
-
-            {loginHandle.includes('@') && renderTurnstileBox()}
-
-            <button
-              type="submit"
-              disabled={submitting || loginBlockedByCaptcha}
-              className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-50 disabled:cursor-not-allowed text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
-            >
-              {submitting
-                ? 'Signing In...'
-                : loginBlockedByCaptcha
-                  ? 'Complete Verification Above'
-                  : 'Enter My Base'}{' '}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <p className="text-center text-xs font-semibold text-[#64748B] pt-2">
-              New to Guild Base?{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setFormError(null);
-                  resetCaptcha();
-                  setMode('signup');
-                  setStep(1);
-                }}
-                className="text-[#185ADB] font-extrabold hover:underline cursor-pointer"
-              >
-                Create an account
-              </button>
-            </p>
-          </form>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

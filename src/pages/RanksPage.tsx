@@ -5,7 +5,6 @@ import {
   ACHIEVEMENT_BADGES,
   getNextRankForXp,
   getRankForXp,
-  HALL_OF_FAME,
   RANK_TIERS,
 } from '../data/ranks';
 import {
@@ -15,7 +14,7 @@ import {
 } from '../components/illustrations/GuildArtwork';
 
 export const RanksPage: React.FC = () => {
-  const { currentUser, xpTransactions } = useGuild();
+  const { currentUser, members, xpTransactions } = useGuild();
   const userXp = currentUser?.xp ?? 0;
   const currentRank = getRankForXp(userXp);
   const nextRank = getNextRankForXp(userXp);
@@ -26,6 +25,11 @@ export const RanksPage: React.FC = () => {
         Math.round(((userXp - currentRank.minXp) / (nextRank.minXp - currentRank.minXp)) * 100),
       )
     : 100;
+
+  const hallOfFameMembers = members
+    .filter((m) => m.isPublic && m.xp >= 1000)
+    .sort((a, b) => b.xp - a.xp)
+    .slice(0, 3);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10 space-y-10">
@@ -142,24 +146,34 @@ export const RanksPage: React.FC = () => {
                 <ShieldCheck className="w-3 h-3" /> Verified
               </span>
             </div>
-            <div className="space-y-2 max-h-60 overflow-y-auto">
-              {xpTransactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  className="p-2.5 rounded-xl bg-[#FDF6E9] border border-[#E8DEC8] flex items-center justify-between gap-2 text-xs"
-                >
-                  <div>
-                    <div className="font-bold text-[#162447]">{tx.description}</div>
-                    <div className="text-[11px] text-[#64748B]">
-                      {tx.sourceType} · {tx.createdAt}
+            {!currentUser ? (
+              <p className="text-xs text-[#64748B]">
+                Sign in to view your personal verified XP transaction history.
+              </p>
+            ) : xpTransactions.length === 0 ? (
+              <p className="text-xs text-[#64748B]">
+                No verified XP entries yet. Complete a quest to earn your first contribution points!
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {xpTransactions.map((tx) => (
+                  <div
+                    key={tx.id}
+                    className="p-2.5 rounded-xl bg-[#FDF6E9] border border-[#E8DEC8] flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-[#162447]">{tx.description}</div>
+                      <div className="text-[11px] text-[#64748B]">
+                        {tx.sourceType} · {tx.createdAt}
+                      </div>
                     </div>
+                    <span className="font-display font-black text-sm text-[#16A34A] shrink-0">
+                      +{tx.amount} XP
+                    </span>
                   </div>
-                  <span className="font-display font-black text-sm text-[#16A34A] shrink-0">
-                    +{tx.amount} XP
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -194,7 +208,7 @@ export const RanksPage: React.FC = () => {
         </div>
       </section>
 
-      {/* The Hall of Fame */}
+      {/* The Hall of Fame (Real Contributors) */}
       <section>
         <div className="flex items-center justify-between gap-4 mb-4">
           <div className="flex items-center gap-2">
@@ -204,36 +218,43 @@ export const RanksPage: React.FC = () => {
             </h2>
           </div>
           <span className="text-xs font-bold text-[#64748B] inline-flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-[#FF7A1A]" /> Exceptional impact, not activity spam
+            <Sparkles className="w-3.5 h-3.5 text-[#FF7A1A]" /> Verified contributors (1,000+ XP)
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {HALL_OF_FAME.map((item) => (
-            <div
-              key={item.id}
-              className="guild-brutal-card p-5 bg-[#FFFDF8] flex flex-col justify-between"
-            >
-              <div>
-                <span className="inline-block px-3 py-0.5 rounded-full bg-[#FFD43B] border border-[#162447] text-[11px] font-extrabold text-[#162447]">
-                  {item.tag}
-                </span>
-                <h3 className="font-display font-black text-lg text-[#162447] mt-3">{item.title}</h3>
-                <p className="text-sm text-[#475569] mt-1.5 leading-relaxed">{item.impact}</p>
-              </div>
+        {hallOfFameMembers.length === 0 ? (
+          <div className="guild-card p-6 bg-white text-sm text-[#475569]">
+            The Hall of Fame fills automatically as real members earn 1,000+ verified XP through quests and collaborative projects.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {hallOfFameMembers.map((m) => (
+              <div key={m.id} className="guild-brutal-card p-5 bg-[#FFFDF8] flex flex-col justify-between">
+                <div>
+                  <span className="inline-block px-3 py-0.5 rounded-full bg-[#FFD43B] border border-[#162447] text-[11px] font-extrabold text-[#162447]">
+                    {m.rank}
+                  </span>
+                  <h3 className="font-display font-black text-lg text-[#162447] mt-3">
+                    {m.xp.toLocaleString()} Verified XP
+                  </h3>
+                  <p className="text-sm text-[#475569] mt-1.5 leading-relaxed">
+                    {m.bio || `${m.questsCompleted} verified quests · ${m.projectsJoined} active projects.`}
+                  </p>
+                </div>
 
-              <div className="mt-4 pt-3 border-t border-[#E8DEC8] flex items-center gap-2.5">
-                <MemberAvatar avatarId={item.avatarId} size="sm" />
-                <div className="text-xs">
-                  <div className="font-extrabold text-[#162447]">{item.member}</div>
-                  <div className="text-[#64748B]">
-                    {item.flag} {item.country}
+                <div className="mt-4 pt-3 border-t border-[#E8DEC8] flex items-center gap-2.5">
+                  <MemberAvatar avatarId={m.avatarId} size="sm" />
+                  <div className="text-xs">
+                    <div className="font-extrabold text-[#162447]">{m.username}</div>
+                    <div className="text-[#64748B]">
+                      {m.flag} {m.country}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

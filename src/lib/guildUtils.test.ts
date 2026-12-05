@@ -6,9 +6,103 @@ import {
   pickOpenTableMatch,
 } from './guildUtils';
 import { getLevelForXp, getNextRankForXp, getRankForXp } from '../data/ranks';
-import { INITIAL_MEMBERS } from '../data/members';
 import { INITIAL_EVENTS } from '../data/events';
-import { UserProfile } from '../types/guild';
+import { GuildMember, UserProfile } from '../types/guild';
+
+const SAMPLE_MEMBERS: GuildMember[] = [
+  {
+    id: 'm-1',
+    username: 'TestExplorerCA',
+    displayName: 'Test Explorer CA',
+    country: 'Canada',
+    flag: '🇨🇦',
+    skills: ['UI/UX', 'Figma', 'React'],
+    interests: ['Creative Design', '3D Worlds'],
+    languages: ['English', 'French'],
+    xp: 1200,
+    questsCompleted: 6,
+    eventsAttended: 3,
+    projectsJoined: 2,
+    rank: 'Contributor',
+    level: 3,
+    avatarId: 'pranav',
+    bio: 'Testing cross-border design matching.',
+    availableForTeam: true,
+    isPublic: true,
+    openTableOptedIn: true,
+    joinedDate: '2026-01-10',
+    badges: [],
+  },
+  {
+    id: 'm-2',
+    username: 'TestBuilderJP',
+    displayName: 'Test Builder JP',
+    country: 'Japan',
+    flag: '🇯🇵',
+    skills: ['Python', 'Rust', 'Three.js'],
+    interests: ['3D Worlds', 'Open Source'],
+    languages: ['English', 'Japanese'],
+    xp: 900,
+    questsCompleted: 4,
+    eventsAttended: 2,
+    projectsJoined: 1,
+    rank: 'Explorer',
+    level: 2,
+    avatarId: 'zenith',
+    bio: 'Building interactive web graphics.',
+    availableForTeam: true,
+    isPublic: true,
+    openTableOptedIn: true,
+    joinedDate: '2026-02-01',
+    badges: [],
+  },
+  {
+    id: 'm-3',
+    username: 'TestDesignerUK',
+    displayName: 'Test Designer UK',
+    country: 'United Kingdom',
+    flag: '🇬🇧',
+    skills: ['Design Systems', 'Illustration'],
+    interests: ['Web Dev', 'Creative Design'],
+    languages: ['English'],
+    xp: 650,
+    questsCompleted: 3,
+    eventsAttended: 1,
+    projectsJoined: 1,
+    rank: 'Explorer',
+    level: 2,
+    avatarId: 'devarjun',
+    bio: 'Illustration and playful UI.',
+    availableForTeam: true,
+    isPublic: true,
+    openTableOptedIn: false,
+    joinedDate: '2026-03-15',
+    badges: [],
+  },
+  {
+    id: 'm-4',
+    username: 'TestCoderDE',
+    displayName: 'Test Coder DE',
+    country: 'Germany',
+    flag: '🇩🇪',
+    skills: ['Go', 'Cloud', 'TypeScript'],
+    interests: ['Open Source', 'Climate Tech'],
+    languages: ['English', 'German'],
+    xp: 480,
+    questsCompleted: 2,
+    eventsAttended: 1,
+    projectsJoined: 1,
+    rank: 'Explorer',
+    level: 2,
+    avatarId: 'rizwen',
+    bio: 'Systems and backend tooling.',
+    availableForTeam: true,
+    isPublic: true,
+    openTableOptedIn: true,
+    joinedDate: '2026-04-02',
+    badges: [],
+  },
+];
 
 const sampleUser: UserProfile = {
   id: 'u-1',
@@ -32,7 +126,7 @@ const sampleUser: UserProfile = {
 
 describe('Cross-Border Collaboration Engine', () => {
   it('prioritizes international available teammates with complementary skills', () => {
-    const matches = computeCollaboratorMatches(sampleUser, INITIAL_MEMBERS, 3);
+    const matches = computeCollaboratorMatches(sampleUser, SAMPLE_MEMBERS, 3);
     expect(matches).toHaveLength(3);
     expect(matches[0].member.country).not.toBe('India');
     expect(matches[0].score).toBeGreaterThan(matches[2].score - 1);
@@ -40,9 +134,9 @@ describe('Cross-Border Collaboration Engine', () => {
 
   it('excludes private profiles and the current user', () => {
     const withPrivate = [
-      ...INITIAL_MEMBERS,
+      ...SAMPLE_MEMBERS,
       {
-        ...INITIAL_MEMBERS[0],
+        ...SAMPLE_MEMBERS[0],
         id: 'mem-priv',
         username: 'HiddenMember',
         isPublic: false,
@@ -76,7 +170,7 @@ describe('Profile Completion & Open Table', () => {
   });
 
   it('pairs opted-in member with an international partner', () => {
-    const match = pickOpenTableMatch(sampleUser, INITIAL_MEMBERS);
+    const match = pickOpenTableMatch(sampleUser, SAMPLE_MEMBERS);
     expect(match).not.toBeNull();
     expect(match?.partnerCountry).not.toBe(sampleUser.country);
   });

@@ -13,10 +13,11 @@ import { JoinPage } from './pages/JoinPage';
 import { MyBasePage } from './pages/MyBasePage';
 
 const ScrollToTop: React.FC = () => {
-  const { pathname } = useLocation();
+  const { pathname, hash, key } = useLocation();
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+  }, [pathname, hash, key]);
   return null;
 };
 

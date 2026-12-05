@@ -19,7 +19,7 @@ on conflict (slug) do nothing;
 
 insert into public.events (slug, title, description, starts_at_utc, iana_timezone, duration_minutes, is_all_day, format, category, host_name, host_country, capacity) values
   ('evt-game-night', 'Global Game Night', 'Play, chat and have fun with guild members worldwide.', '2026-12-06T12:30:00Z', 'America/Toronto', 120, false, 'Online', 'Game Night', 'LunaRaven', 'Canada', 250),
-  ('evt-buildathon', 'Buildathon 2025', 'Team up and build something amazing!', '2026-12-13T09:00:00Z', 'UTC', 720, true, 'Online', 'Hackathon', 'Zenith & Guild Council', 'Global', 640),
+  ('evt-buildathon', 'Buildathon 2026', 'Team up and build something amazing!', '2026-12-13T09:00:00Z', 'UTC', 720, true, 'Online', 'Hackathon', 'Zenith & Guild Council', 'Global', 640),
   ('evt-showcase', 'Creative Showcase', 'Showcase your best work from the guild.', '2026-12-20T13:30:00Z', 'Asia/Tokyo', 90, false, 'Online', 'Showcase', 'SakuraDev', 'Japan', 350),
   ('evt-lightning-talks', 'Cross-Border Lightning Talks', '5-minute stories from members building tools in 8 different countries.', '2026-12-27T16:00:00Z', 'Asia/Kolkata', 75, false, 'Global Stream', 'Workshop', 'Meera', 'India', 300)
 on conflict (slug) do nothing;

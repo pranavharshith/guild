@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Award,
   CheckCircle2,
@@ -111,36 +112,42 @@ export const MembersPage: React.FC = () => {
             </button>
           </div>
           {showMatching && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {crossBorderMatches.map(({ member, score, reasons }) => (
-                <button
-                  key={member.id}
-                  type="button"
-                  onClick={() => setSelectedMember(member)}
-                  className="text-left p-3.5 rounded-2xl bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] transition-colors cursor-pointer flex flex-col justify-between"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <MemberAvatar avatarId={member.avatarId} size="sm" />
-                    <div className="min-w-0">
-                      <div className="font-display font-extrabold text-sm text-[#162447] truncate">
-                        {member.username}
-                      </div>
-                      <div className="text-[11px] font-bold text-[#64748B]">
-                        {member.flag} {member.country}
+            crossBorderMatches.length === 0 ? (
+              <p className="text-xs sm:text-sm text-[#475569]">
+                Collaborator matches will appear here automatically as members from other countries join the Guild.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {crossBorderMatches.map(({ member, score, reasons }) => (
+                  <button
+                    key={member.id}
+                    type="button"
+                    onClick={() => setSelectedMember(member)}
+                    className="text-left p-3.5 rounded-2xl bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] transition-colors cursor-pointer flex flex-col justify-between"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <MemberAvatar avatarId={member.avatarId} size="sm" />
+                      <div className="min-w-0">
+                        <div className="font-display font-extrabold text-sm text-[#162447] truncate">
+                          {member.username}
+                        </div>
+                        <div className="text-[11px] font-bold text-[#64748B]">
+                          {member.flag} {member.country}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="mt-2.5 space-y-1">
-                    <span className="inline-block px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-extrabold">
-                      {score}% Match
-                    </span>
-                    <div className="text-[11px] text-[#475569] line-clamp-2">
-                      {reasons.slice(0, 2).join(' · ')}
+                    <div className="mt-2.5 space-y-1">
+                      <span className="inline-block px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-extrabold">
+                        {score}% Match
+                      </span>
+                      <div className="text-[11px] text-[#475569] line-clamp-2">
+                        {reasons.slice(0, 2).join(' · ')}
+                      </div>
                     </div>
-                  </div>
-                </button>
-              ))}
-            </div>
+                  </button>
+                ))}
+              </div>
+            )
           )}
         </div>
 
@@ -254,21 +261,37 @@ export const MembersPage: React.FC = () => {
       {/* 3-Column Member Cards Grid */}
       {filtered.length === 0 ? (
         <div className="guild-card p-10 text-center bg-white">
-          <p className="font-display font-bold text-lg text-[#162447]">
-            No members match those filters yet.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setSearch('');
-              setCountryFilter('All');
-              setSkillFilter('All');
-              setAvailableOnly(false);
-            }}
-            className="mt-3 guild-pill-btn bg-[#185ADB] text-white px-5 py-2 text-sm"
-          >
-            Reset Filters
-          </button>
+          {publicMembers.length === 0 ? (
+            <>
+              <p className="font-display font-bold text-lg text-[#162447]">
+                No public guild members have registered yet — be the first explorer!
+              </p>
+              <Link
+                to="/join"
+                className="mt-4 inline-flex guild-pill-btn bg-[#185ADB] text-white px-5 py-2 text-sm"
+              >
+                Join the Guild
+              </Link>
+            </>
+          ) : (
+            <>
+              <p className="font-display font-bold text-lg text-[#162447]">
+                No members match those filters yet.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setCountryFilter('All');
+                  setSkillFilter('All');
+                  setAvailableOnly(false);
+                }}
+                className="mt-3 guild-pill-btn bg-[#185ADB] text-white px-5 py-2 text-sm"
+              >
+                Reset Filters
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">

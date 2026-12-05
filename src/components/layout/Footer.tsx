@@ -34,19 +34,39 @@ export const Footer: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-6 text-sm font-semibold text-blue-100">
-              <Link to="/" className="hover:text-[#FFD43B] transition-colors">
+              <Link
+                to="/"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="hover:text-[#FFD43B] transition-colors"
+              >
                 About
               </Link>
-              <Link to="/ranks" className="hover:text-[#FFD43B] transition-colors">
+              <Link
+                to="/ranks"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="hover:text-[#FFD43B] transition-colors"
+              >
                 Rules & Ranks
               </Link>
-              <Link to="/guild-hall" className="hover:text-[#FFD43B] transition-colors">
+              <Link
+                to="/guild-hall"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="hover:text-[#FFD43B] transition-colors"
+              >
                 Guild Hall
               </Link>
-              <Link to="/events" className="hover:text-[#FFD43B] transition-colors">
+              <Link
+                to="/events"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="hover:text-[#FFD43B] transition-colors"
+              >
                 Events
               </Link>
-              <Link to="/join" className="hover:text-[#FFD43B] transition-colors">
+              <Link
+                to="/join"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="hover:text-[#FFD43B] transition-colors"
+              >
                 Contact & Join
               </Link>
             </div>
@@ -81,7 +101,7 @@ export const Footer: React.FC = () => {
 
           <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-blue-200/80">
             <span>© {new Date().getFullYear()} Guild Base — A home for people across the world.</span>
-            <span>Open community · 120+ countries · Built together</span>
+            <span>Open community · Cross-border collaboration · Built together</span>
           </div>
         </div>
       </div>

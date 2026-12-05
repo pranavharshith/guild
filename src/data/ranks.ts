@@ -11,7 +11,7 @@ export const RANK_TIERS: RankTier[] = [
   },
   {
     name: 'Explorer',
-    requirement: 'Complete 5 quests.',
+    requirement: 'Reach 250 XP.',
     minXp: 250,
     color: '#38BDF8',
     bgTint: '#F0F9FF',
@@ -27,7 +27,7 @@ export const RANK_TIERS: RankTier[] = [
   },
   {
     name: 'Specialist',
-    requirement: 'Complete 10 quests.',
+    requirement: 'Reach 2,500 XP.',
     minXp: 2500,
     color: '#10B981',
     bgTint: '#ECFDF5',
@@ -35,7 +35,7 @@ export const RANK_TIERS: RankTier[] = [
   },
   {
     name: 'Vanguard',
-    requirement: 'Lead a project or event.',
+    requirement: 'Reach 5,000 XP.',
     minXp: 5000,
     color: '#F97316',
     bgTint: '#FFF7ED',
@@ -43,7 +43,7 @@ export const RANK_TIERS: RankTier[] = [
   },
   {
     name: 'Guild Legend',
-    requirement: 'Leave a lasting legacy.',
+    requirement: 'Reach 10,000 XP.',
     minXp: 10000,
     color: '#7C3AED',
     bgTint: '#F5F3FF',
@@ -80,7 +80,7 @@ export const ACHIEVEMENT_BADGES: AchievementBadge[] = [
   {
     id: 'first-spark',
     name: 'First Spark',
-    description: 'Joined Guild Base and introduced yourself in the Guild Hall.',
+    description: 'Joined Guild Base and unlocked your Explorer passport.',
     icon: '🌟',
     category: 'Community',
     xpBonus: 50,
@@ -124,38 +124,5 @@ export const ACHIEVEMENT_BADGES: AchievementBadge[] = [
     icon: '📚',
     category: 'Contribution',
     xpBonus: 220,
-  },
-];
-
-export const HALL_OF_FAME = [
-  {
-    id: 'hof-1',
-    member: 'LunaRaven',
-    country: 'Canada',
-    flag: '🇨🇦',
-    avatarId: 'lunaraven',
-    title: 'Designed the Borderless Welcome Kit',
-    impact: 'Helped 420+ newcomers orient across 38 countries in their first week.',
-    tag: 'Community Impact',
-  },
-  {
-    id: 'hof-2',
-    member: 'Zenith',
-    country: 'India',
-    flag: '🇮🇳',
-    avatarId: 'zenith',
-    title: 'Built OptiX Offline File Relay',
-    impact: 'Enabled low-bandwidth peer sharing for rural study groups and hackathons.',
-    tag: 'Technical Craft',
-  },
-  {
-    id: 'hof-3',
-    member: 'SakuraDev',
-    country: 'Japan',
-    flag: '🇯🇵',
-    avatarId: 'sakuradev',
-    title: 'Hosted 12 Global Creative Jams',
-    impact: 'Brought artists and engineers together across 14 timezones every month.',
-    tag: 'Cross-Border Spirit',
   },
 ];

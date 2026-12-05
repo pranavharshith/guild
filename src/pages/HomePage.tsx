@@ -17,43 +17,51 @@ import { GuildMascotBot, MemberAvatar } from '../components/illustrations/GuildA
 import { WorldMapSection } from '../components/ui/WorldMapSection';
 
 export const HomePage: React.FC = () => {
-  const { quests, projects, members, events, activities, completedQuestIds, supabaseConnected } =
-    useGuild();
+  const {
+    quests,
+    projects,
+    members,
+    events,
+    activities,
+    totalCompletedQuestsCount,
+    supabaseConnected,
+  } = useGuild();
 
   const featuredQuests = quests.slice(0, 3);
   const featuredProjects = projects.slice(0, 4);
   const upcomingEvents = events.filter((e) => !e.isPast).slice(0, 3);
-  const uniqueCountriesCount = new Set(members.map((m) => m.country)).size;
+  const publicMembers = members.filter((m) => m.isPublic);
+  const uniqueCountriesCount = new Set(publicMembers.map((m) => m.country)).size;
 
   const stats = [
     {
       label: 'Members',
-      value: `${248 + Math.max(0, members.length - 9)}K+`,
-      sub: `${members.filter((m) => m.isPublic).length} active profiles`,
+      value: String(publicMembers.length),
+      sub: publicMembers.length === 1 ? 'public member profile' : 'public member profiles',
       icon: Users,
       iconBg: 'bg-[#FFF3E0]',
       iconColor: 'text-[#FF7A1A]',
     },
     {
       label: 'Projects',
-      value: `${12 + Math.max(0, projects.length - 5)}K+`,
-      sub: `${projects.filter((p) => p.status === 'Open').length} recruiting now`,
+      value: String(projects.length),
+      sub: `${projects.filter((p) => p.status === 'Open').length} open for collaborators`,
       icon: Layers,
       iconBg: 'bg-[#E6FAF0]',
       iconColor: 'text-[#10B981]',
     },
     {
       label: 'Countries',
-      value: `${Math.max(120, uniqueCountriesCount * 15)}+`,
-      sub: `${uniqueCountriesCount} hubs live today`,
+      value: String(uniqueCountriesCount),
+      sub: uniqueCountriesCount > 0 ? 'represented by members' : 'ready for founding members',
       icon: Globe2,
       iconBg: 'bg-[#E8F1FF]',
       iconColor: 'text-[#185ADB]',
     },
     {
       label: 'Quests',
-      value: `${(8.5 + completedQuestIds.length * 0.1).toFixed(1)}K+`,
-      sub: `${quests.length} active boards`,
+      value: String(quests.length),
+      sub: `${totalCompletedQuestsCount} completed so far`,
       icon: Trophy,
       iconBg: 'bg-[#FEF3C7]',
       iconColor: 'text-[#F59E0B]',
@@ -82,7 +90,7 @@ export const HomePage: React.FC = () => {
   ];
 
   return (
-    <div className="pb-6">
+    <div id="about-guild" className="pb-6">
       {/* 1. HERO SECTION */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 pb-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -126,7 +134,7 @@ export const HomePage: React.FC = () => {
               />
               <div className="absolute top-3.5 right-3.5 px-3.5 py-1.5 rounded-full bg-white/95 border-2 border-[#162447] shadow-[0_3px_0_0_#162447] flex items-center gap-2 text-xs font-extrabold text-[#162447]">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E] animate-pulse" />
-                {supabaseConnected ? 'Live Supabase Sync' : 'Living World · Open to All'}
+                {supabaseConnected ? 'Live Guild Database' : 'Open Community'}
               </div>
             </div>
           </div>
@@ -140,14 +148,18 @@ export const HomePage: React.FC = () => {
             <Activity className="w-4 h-4" /> Live Pulse
           </div>
           <div className="flex items-center gap-6 text-xs font-semibold text-[#334155] whitespace-nowrap">
-            {activities.slice(0, 3).map((act) => (
-              <span key={act.id} className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
-                <strong>{act.actor}</strong> {act.action}{' '}
-                {act.target && <strong className="text-[#185ADB]">{act.target}</strong>}
-                <span className="text-[#94A3B8]">({act.timeAgo})</span>
-              </span>
-            ))}
+            {activities.length === 0 ? (
+              <span>Open for founding members — register, join a quest, or say hello in Guild Hall!</span>
+            ) : (
+              activities.slice(0, 3).map((act) => (
+                <span key={act.id} className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+                  <strong>{act.actor}</strong> {act.action}{' '}
+                  {act.target && <strong className="text-[#185ADB]">{act.target}</strong>}
+                  <span className="text-[#94A3B8]">({act.timeAgo})</span>
+                </span>
+              ))
+            )}
           </div>
           <Link to="/guild-hall" className="text-xs font-extrabold text-[#185ADB] hover:underline shrink-0">
             Open Hall →
@@ -155,7 +167,7 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 2. THE GUILD IS ALIVE (Stats Strip) */}
+      {/* 2. THE GUILD IS ALIVE (Real Database Stats Strip) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
         <h2 className="font-display font-black uppercase text-xl sm:text-2xl text-[#162447] tracking-tight mb-4">
           THE GUILD IS ALIVE
@@ -223,7 +235,7 @@ export const HomePage: React.FC = () => {
                   <div className="mt-3 flex items-center gap-3 text-xs font-bold">
                     <span className={`px-3 py-1 rounded-full ${style.badge}`}>{quest.category}</span>
                     <span className="opacity-95 flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5" /> {(quest.joinedCount / 1000).toFixed(1)}K joined
+                      <Users className="w-3.5 h-3.5" /> {quest.joinedCount} joined
                     </span>
                   </div>
                 </div>
@@ -269,7 +281,7 @@ export const HomePage: React.FC = () => {
                       {proj.title}
                     </div>
                     <div className="text-[11px] font-bold text-[#64748B] mt-1.5">
-                      {proj.domain} · {proj.memberCount} builders
+                      {proj.domain} · {proj.memberCount} {proj.memberCount === 1 ? 'builder' : 'builders'}
                     </div>
                   </div>
                 </Link>
@@ -347,30 +359,49 @@ export const HomePage: React.FC = () => {
             to="/members"
             className="text-sm font-extrabold text-[#185ADB] hover:underline inline-flex items-center gap-1"
           >
-            Meet &amp; Match <ArrowRight className="w-4 h-4" />
+            Member Directory <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {members.filter((m) => m.isPublic).slice(0, 6).map((m) => (
+        {publicMembers.length === 0 ? (
+          <div className="guild-card p-6 bg-white flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="font-display font-extrabold text-lg text-[#162447]">
+                Be one of the first explorers in the Member Directory
+              </h3>
+              <p className="text-sm text-[#475569] mt-0.5">
+                Every member shown here is a real verified Guild Base account. Join now to claim your country pin!
+              </p>
+            </div>
             <Link
-              key={m.id}
-              to="/members"
-              className="guild-card guild-card-interactive p-4 text-center flex flex-col items-center bg-white"
+              to="/join"
+              className="guild-pill-btn bg-[#185ADB] text-white px-5 py-2.5 text-sm border-2 border-[#162447] shrink-0"
             >
-              <MemberAvatar avatarId={m.avatarId} size="lg" />
-              <div className="font-display font-extrabold text-sm text-[#162447] mt-2.5">
-                {m.username}
-              </div>
-              <div className="text-xs font-semibold text-[#64748B]">
-                {m.flag} {m.country}
-              </div>
-              <div className="mt-2 px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#185ADB] text-[11px] font-extrabold">
-                {m.xp.toLocaleString()} XP
-              </div>
+              Join as Founding Member →
             </Link>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+            {publicMembers.slice(0, 6).map((m) => (
+              <Link
+                key={m.id}
+                to="/members"
+                className="guild-card guild-card-interactive p-4 text-center flex flex-col items-center bg-white"
+              >
+                <MemberAvatar avatarId={m.avatarId} size="lg" />
+                <div className="font-display font-extrabold text-sm text-[#162447] mt-2.5">
+                  {m.username}
+                </div>
+                <div className="text-xs font-semibold text-[#64748B]">
+                  {m.flag} {m.country}
+                </div>
+                <div className="mt-2 px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#185ADB] text-[11px] font-extrabold">
+                  {m.xp.toLocaleString()} XP
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

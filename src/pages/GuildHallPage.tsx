@@ -75,24 +75,24 @@ export const GuildHallPage: React.FC = () => {
     setVisibleLimit(PAGE_SIZE);
   };
 
-  const handleCreatePost = (e: React.FormEvent) => {
+  const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!composerText.trim()) return;
-    createPost(composerTargetTab, composerText);
+    await createPost(composerTargetTab, composerText);
     setComposerText('');
   };
 
-  const handleReplySubmit = (postId: string) => {
+  const handleReplySubmit = async (postId: string) => {
     const draft = replyDrafts[postId];
     if (!draft?.trim()) return;
-    addPostReply(postId, draft);
+    await addPostReply(postId, draft);
     setReplyDrafts((prev) => ({ ...prev, [postId]: '' }));
   };
 
-  const handleReportSubmit = (e: React.FormEvent) => {
+  const handleReportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportTarget || !reportReason.trim()) return;
-    submitReport('post', reportTarget.id, `Post by ${reportTarget.author}`, reportReason);
+    await submitReport('post', reportTarget.id, `Post by ${reportTarget.author}`, reportReason);
     setReportTarget(null);
     setReportReason('');
   };
@@ -159,7 +159,7 @@ export const GuildHallPage: React.FC = () => {
       {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-4">
-          {/* Pinned Announcement Card */}
+          {/* Official Guild Welcome Card */}
           <div className="rounded-3xl bg-[#FFFBEB] border-2 border-[#F59E0B] p-5 sm:p-6 shadow-[0_4px_0_0_#FDE68A]">
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-2.5">
@@ -173,11 +173,11 @@ export const GuildHallPage: React.FC = () => {
               <Star className="w-6 h-6 text-[#F59E0B] fill-[#FFD43B] shrink-0" />
             </div>
             <p className="text-sm sm:text-base text-[#334155] mt-2.5 leading-relaxed">
-              A global home for dreamers, builders and explorers. Let&apos;s make this community amazing together!
+              A global home for dreamers, builders and explorers. Introduce yourself, start a discussion, or share what you are creating!
             </p>
             <div className="mt-3 flex items-center justify-between text-xs font-bold text-[#64748B]">
-              <span>— Guild Council</span>
-              <span>Nov 28 · Pinned</span>
+              <span>— Guild Base</span>
+              <span>Pinned</span>
             </div>
           </div>
 
@@ -186,20 +186,26 @@ export const GuildHallPage: React.FC = () => {
               <h3 className="font-display font-black text-xl text-[#162447]">
                 Full Guild Activity Stream
               </h3>
-              <div className="divide-y divide-[#EEF2F7]">
-                {activities.map((act) => (
-                  <div key={act.id} className="py-3 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className={`w-2.5 h-2.5 rounded-full ${dotColors[act.dotColor]}`} />
-                      <span className="text-sm text-[#162447]">
-                        <strong>{act.actor}</strong> {act.action}{' '}
-                        {act.target && <strong className="text-[#185ADB]">{act.target}</strong>}
-                      </span>
+              {activities.length === 0 ? (
+                <p className="text-sm text-[#64748B]">
+                  No activity recorded yet. Sign in, post in the Guild Hall, or join a quest to appear here!
+                </p>
+              ) : (
+                <div className="divide-y divide-[#EEF2F7]">
+                  {activities.map((act) => (
+                    <div key={act.id} className="py-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className={`w-2.5 h-2.5 rounded-full ${dotColors[act.dotColor]}`} />
+                        <span className="text-sm text-[#162447]">
+                          <strong>{act.actor}</strong> {act.action}{' '}
+                          {act.target && <strong className="text-[#185ADB]">{act.target}</strong>}
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-[#94A3B8]">{act.timeAgo}</span>
                     </div>
-                    <span className="text-xs font-semibold text-[#94A3B8]">{act.timeAgo}</span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           ) : activeTab === 'Polls' ? (
             <div className="guild-card p-6 bg-white">
@@ -207,7 +213,7 @@ export const GuildHallPage: React.FC = () => {
                 Community Poll: Next Guild-Wide Event Theme?
               </h3>
               <p className="text-sm text-[#64748B] mb-5">
-                Every member gets one vote. Results update live across the Guild Hall!
+                Every signed-in member gets one vote ({totalVotes} total {totalVotes === 1 ? 'vote' : 'votes'}).
               </p>
               <div className="space-y-3">
                 {pollOptions.map((opt) => {
@@ -219,7 +225,7 @@ export const GuildHallPage: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setSelectedPollOption(opt.id);
-                        votePoll(opt.id);
+                        void votePoll(opt.id);
                       }}
                       className={`w-full text-left p-4 rounded-2xl border-2 transition-all cursor-pointer ${
                         isVoted
@@ -232,7 +238,7 @@ export const GuildHallPage: React.FC = () => {
                           {opt.label} {isVoted && '✓ (Your Vote)'}
                         </span>
                         <span className="text-[#185ADB]">
-                          {pct}% ({opt.votes} votes)
+                          {pct}% ({opt.votes} {opt.votes === 1 ? 'vote' : 'votes'})
                         </span>
                       </div>
                       <div className="w-full h-2.5 rounded-full bg-[#E2E8F0] overflow-hidden">
@@ -248,141 +254,152 @@ export const GuildHallPage: React.FC = () => {
             </div>
           ) : (
             <>
-              {/* Feed Posts with Cursor-style Load More */}
-              <div className="space-y-3.5">
-                {paginatedPosts.map((post) => {
-                  const replyOpen = openReplyPostId === post.id;
-                  return (
-                    <article key={post.id} className="guild-card p-5 bg-white">
-                      <div className="flex items-start gap-3.5">
-                        <MemberAvatar avatarId={post.avatarId} size="md" />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="font-display font-extrabold text-base text-[#162447]">
-                                {post.author}
-                              </span>
-                              <span className="text-xs font-bold text-[#64748B]">
-                                {post.flag} {post.country}
-                              </span>
-                              <span className="text-xs text-[#94A3B8]">· {post.timeAgo}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              {post.pinned && (
-                                <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] text-[#B45309] text-[11px] font-bold inline-flex items-center gap-1">
-                                  <Pin className="w-3 h-3" /> Pinned
+              {/* Feed Posts */}
+              {paginatedPosts.length === 0 ? (
+                <div className="guild-card p-8 bg-white text-center space-y-2">
+                  <p className="font-display font-black text-lg text-[#162447]">
+                    No {activeTab.toLowerCase()} yet
+                  </p>
+                  <p className="text-sm text-[#64748B]">
+                    Be the first member to post in {activeTab} using the composer below!
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {paginatedPosts.map((post) => {
+                    const replyOpen = openReplyPostId === post.id;
+                    return (
+                      <article key={post.id} className="guild-card p-5 bg-white">
+                        <div className="flex items-start gap-3.5">
+                          <MemberAvatar avatarId={post.avatarId} size="md" />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="font-display font-extrabold text-base text-[#162447]">
+                                  {post.author}
                                 </span>
-                              )}
-                              {post.tag && (
-                                <span className="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[11px] font-bold">
-                                  {post.tag}
+                                <span className="text-xs font-bold text-[#64748B]">
+                                  {post.flag} {post.country}
                                 </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setReportTarget(post)}
-                                className="p-1 rounded-full text-[#94A3B8] hover:text-[#E11D48] transition-colors cursor-pointer"
-                                title="Report post"
-                                aria-label="Report post"
-                              >
-                                <Flag className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-
-                          <p className="text-sm sm:text-[15px] text-[#1E293B] mt-1.5 leading-relaxed">
-                            {post.content}
-                          </p>
-
-                          {/* Likes, Emoji Reactions & Replies */}
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => toggleLikePost(post.id)}
-                              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border transition-colors cursor-pointer ${
-                                post.likedByMe
-                                  ? 'bg-[#FFF0F0] border-[#FF6B6B] text-[#E11D48]'
-                                  : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#FF7A1A]'
-                              }`}
-                            >
-                              <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? 'fill-current' : ''}`} />
-                              {post.likes}
-                            </button>
-
-                            {REACTION_EMOJIS.map((emoji) => {
-                              const count = post.reactions[emoji] ?? 0;
-                              const active = post.myReactions.includes(emoji);
-                              return (
-                                <button
-                                  key={emoji}
-                                  type="button"
-                                  onClick={() => toggleReaction(post.id, emoji)}
-                                  className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
-                                    active
-                                      ? 'bg-[#EFF6FF] border-[#185ADB] text-[#185ADB]'
-                                      : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#185ADB]'
-                                  }`}
-                                >
-                                  <span>{emoji}</span>
-                                  {count > 0 && <span>{count}</span>}
-                                </button>
-                              );
-                            })}
-
-                            <button
-                              type="button"
-                              onClick={() => setOpenReplyPostId(replyOpen ? null : post.id)}
-                              className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] hover:border-[#185ADB] hover:text-[#185ADB] transition-colors cursor-pointer ml-auto"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                              {post.replies.length} {post.replies.length === 1 ? 'reply' : 'replies'}
-                            </button>
-                          </div>
-
-                          {/* Replies Drawer */}
-                          {replyOpen && (
-                            <div className="mt-4 pt-3 border-t border-[#EEF2F7] space-y-3">
-                              {post.replies.map((rep) => (
-                                <div key={rep.id} className="flex items-start gap-2.5 bg-[#FDF6E9] p-3 rounded-2xl">
-                                  <MemberAvatar avatarId={rep.avatarId} size="sm" />
-                                  <div className="text-xs">
-                                    <div className="font-bold text-[#162447]">
-                                      {rep.author} {rep.flag}{' '}
-                                      <span className="font-normal text-[#94A3B8]">· {rep.timeAgo}</span>
-                                    </div>
-                                    <p className="text-[#334155] mt-0.5">{rep.text}</p>
-                                  </div>
-                                </div>
-                              ))}
-                              <div className="flex gap-2">
-                                <input
-                                  type="text"
-                                  value={replyDrafts[post.id] || ''}
-                                  onChange={(e) =>
-                                    setReplyDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') handleReplySubmit(post.id);
-                                  }}
-                                  placeholder="Write a warm reply..."
-                                  className="flex-1 px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-xs font-medium bg-white"
-                                />
+                                <span className="text-xs text-[#94A3B8]">· {post.timeAgo}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                {post.pinned && (
+                                  <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] text-[#B45309] text-[11px] font-bold inline-flex items-center gap-1">
+                                    <Pin className="w-3 h-3" /> Pinned
+                                  </span>
+                                )}
+                                {post.tag && (
+                                  <span className="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[11px] font-bold">
+                                    {post.tag}
+                                  </span>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={() => handleReplySubmit(post.id)}
-                                  className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs"
+                                  onClick={() => setReportTarget(post)}
+                                  className="p-1 rounded-full text-[#94A3B8] hover:text-[#E11D48] transition-colors cursor-pointer"
+                                  title="Report post"
+                                  aria-label="Report post"
                                 >
-                                  Reply
+                                  <Flag className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             </div>
-                          )}
+
+                            <p className="text-sm sm:text-[15px] text-[#1E293B] mt-1.5 leading-relaxed">
+                              {post.content}
+                            </p>
+
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleLikePost(post.id)}
+                                className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border transition-colors cursor-pointer ${
+                                  post.likedByMe
+                                    ? 'bg-[#FFF0F0] border-[#FF6B6B] text-[#E11D48]'
+                                    : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#FF7A1A]'
+                                }`}
+                              >
+                                <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? 'fill-current' : ''}`} />
+                                {post.likes}
+                              </button>
+
+                              {REACTION_EMOJIS.map((emoji) => {
+                                const count = post.reactions[emoji] ?? 0;
+                                const active = post.myReactions.includes(emoji);
+                                return (
+                                  <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={() => void toggleReaction(post.id, emoji)}
+                                    className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                                      active
+                                        ? 'bg-[#EFF6FF] border-[#185ADB] text-[#185ADB]'
+                                        : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#185ADB]'
+                                    }`}
+                                  >
+                                    <span>{emoji}</span>
+                                    {count > 0 && <span>{count}</span>}
+                                  </button>
+                                );
+                              })}
+
+                              <button
+                                type="button"
+                                onClick={() => setOpenReplyPostId(replyOpen ? null : post.id)}
+                                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] hover:border-[#185ADB] hover:text-[#185ADB] transition-colors cursor-pointer ml-auto"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                                {post.replies.length} {post.replies.length === 1 ? 'reply' : 'replies'}
+                              </button>
+                            </div>
+
+                            {replyOpen && (
+                              <div className="mt-4 pt-3 border-t border-[#EEF2F7] space-y-3">
+                                {post.replies.map((rep) => (
+                                  <div key={rep.id} className="flex items-start gap-2.5 bg-[#FDF6E9] p-3 rounded-2xl">
+                                    <MemberAvatar avatarId={rep.avatarId} size="sm" />
+                                    <div className="text-xs">
+                                      <div className="font-bold text-[#162447]">
+                                        {rep.author} {rep.flag}{' '}
+                                        <span className="font-normal text-[#94A3B8]">· {rep.timeAgo}</span>
+                                      </div>
+                                      <p className="text-[#334155] mt-0.5">{rep.text}</p>
+                                    </div>
+                                  </div>
+                                ))}
+                                <div className="flex gap-2">
+                                  <input
+                                    type="text"
+                                    value={replyDrafts[post.id] || ''}
+                                    onChange={(e) =>
+                                      setReplyDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') void handleReplySubmit(post.id);
+                                    }}
+                                    placeholder={
+                                      currentUser ? 'Write a warm reply...' : 'Sign in to reply...'
+                                    }
+                                    className="flex-1 px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-xs font-medium bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleReplySubmit(post.id)}
+                                    className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs"
+                                  >
+                                    Reply
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
 
               {hasMorePosts && (
                 <div className="text-center">
@@ -403,7 +420,11 @@ export const GuildHallPage: React.FC = () => {
                   type="text"
                   value={composerText}
                   onChange={(e) => setComposerText(e.target.value)}
-                  placeholder={`Share something with the guild (${composerTargetTab})...`}
+                  placeholder={
+                    currentUser
+                      ? `Share something with the guild (${composerTargetTab})...`
+                      : 'Sign in on Join the Guild to post...'
+                  }
                   className="flex-1 px-3 py-2 text-sm bg-transparent focus:outline-none text-[#162447] placeholder:text-[#94A3B8]"
                 />
                 <button
@@ -426,19 +447,25 @@ export const GuildHallPage: React.FC = () => {
                 <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse" /> LIVE
               </span>
             </div>
-            <div className="space-y-3.5">
-              {activities.slice(0, 5).map((act) => (
-                <div key={act.id} className="flex items-start gap-2.5 text-sm">
-                  <span className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${dotColors[act.dotColor]}`} />
-                  <div className="leading-snug">
-                    <span className="font-bold text-[#162447]">{act.actor}</span>{' '}
-                    <span className="text-[#475569]">{act.action}</span>{' '}
-                    {act.target && <span className="font-bold text-[#185ADB]">{act.target}</span>}
-                    <div className="text-[11px] font-semibold text-[#94A3B8] mt-0.5">{act.timeAgo}</div>
+            {activities.length === 0 ? (
+              <p className="text-xs text-[#64748B]">
+                Activity will stream here as members join and post.
+              </p>
+            ) : (
+              <div className="space-y-3.5">
+                {activities.slice(0, 5).map((act) => (
+                  <div key={act.id} className="flex items-start gap-2.5 text-sm">
+                    <span className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${dotColors[act.dotColor]}`} />
+                    <div className="leading-snug">
+                      <span className="font-bold text-[#162447]">{act.actor}</span>{' '}
+                      <span className="text-[#475569]">{act.action}</span>{' '}
+                      {act.target && <span className="font-bold text-[#185ADB]">{act.target}</span>}
+                      <div className="text-[11px] font-semibold text-[#94A3B8] mt-0.5">{act.timeAgo}</div>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="guild-card p-5 bg-white">
@@ -449,7 +476,7 @@ export const GuildHallPage: React.FC = () => {
               {pollOptions.map((opt) => {
                 const pct = totalVotes ? Math.round((opt.votes / totalVotes) * 100) : 0;
                 const isSelected = selectedPollOption === opt.id;
-                const showResults = Boolean(votedPollOptionId);
+                const showResults = totalVotes > 0 || Boolean(votedPollOptionId);
                 return (
                   <label
                     key={opt.id}
@@ -483,7 +510,7 @@ export const GuildHallPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                if (selectedPollOption) votePoll(selectedPollOption);
+                if (selectedPollOption) void votePoll(selectedPollOption);
               }}
               className="w-full mt-4 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
             >

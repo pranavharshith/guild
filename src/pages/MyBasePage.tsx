@@ -328,19 +328,19 @@ export const MyBasePage: React.FC = () => {
                 <div className="grid grid-cols-3 gap-4">
                   <div className="p-4 rounded-2xl bg-[#FFF7ED] border border-[#FED7AA] text-center">
                     <div className="font-display font-black text-3xl text-[#162447]">
-                      {myQuests.length + 12}
+                      {myQuests.length}
                     </div>
                     <div className="text-xs font-bold text-[#EA580C] mt-1">Quests</div>
                   </div>
                   <div className="p-4 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] text-center">
                     <div className="font-display font-black text-3xl text-[#162447]">
-                      {myEvents.length + 11}
+                      {myEvents.length}
                     </div>
                     <div className="text-xs font-bold text-[#059669] mt-1">Events</div>
                   </div>
                   <div className="p-4 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] text-center">
                     <div className="font-display font-black text-3xl text-[#162447]">
-                      {(currentUser.xp / 1000).toFixed(1)}K
+                      {currentUser.xp.toLocaleString()}
                     </div>
                     <div className="text-xs font-bold text-[#185ADB] mt-1">XP</div>
                   </div>
@@ -353,19 +353,25 @@ export const MyBasePage: React.FC = () => {
                   <h3 className="font-display font-black text-lg text-[#162447] mb-3">
                     Recent Activity
                   </h3>
-                  <div className="space-y-3">
-                    {activities.slice(0, 4).map((act) => (
-                      <div key={act.id} className="flex items-start gap-3 text-sm">
-                        <CheckCircle2 className="w-4 h-4 text-[#22C55E] mt-0.5 shrink-0" />
-                        <div>
-                          <span className="font-bold text-[#162447]">{act.actor}</span>{' '}
-                          <span className="text-[#475569]">{act.action}</span>{' '}
-                          {act.target && <strong className="text-[#185ADB]">{act.target}</strong>}
-                          <div className="text-[11px] text-[#94A3B8]">{act.timeAgo}</div>
+                  {activities.length === 0 ? (
+                    <p className="text-sm text-[#64748B]">
+                      Activity from quests, projects, and events will appear here as you participate.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {activities.slice(0, 4).map((act) => (
+                        <div key={act.id} className="flex items-start gap-3 text-sm">
+                          <CheckCircle2 className="w-4 h-4 text-[#22C55E] mt-0.5 shrink-0" />
+                          <div>
+                            <span className="font-bold text-[#162447]">{act.actor}</span>{' '}
+                            <span className="text-[#475569]">{act.action}</span>{' '}
+                            {act.target && <strong className="text-[#185ADB]">{act.target}</strong>}
+                            <div className="text-[11px] text-[#94A3B8]">{act.timeAgo}</div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="guild-card p-5 bg-white">
