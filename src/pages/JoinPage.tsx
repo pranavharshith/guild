@@ -1,0 +1,247 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight, AtSign, Globe2, Mail, Sparkles } from 'lucide-react';
+import { useGuild } from '../context/GuildContext';
+import { COUNTRIES_LIST } from '../data/members';
+import { JoinGlobeArt, MemberAvatar } from '../components/illustrations/GuildArtwork';
+
+const AVATAR_CHOICES = ['pranav', 'lunaraven', 'zenith', 'sakuradev', 'devarjun', 'mateosol'];
+const INTEREST_PRESETS = [
+  'Web Dev',
+  'Design',
+  'Game Dev',
+  'AI / ML',
+  'Creative Art',
+  'Audio & Music',
+  'Open Source',
+  'Writing',
+];
+
+export const JoinPage: React.FC = () => {
+  const { joinGuild, loginDemoUser } = useGuild();
+  const navigate = useNavigate();
+
+  const [mode, setMode] = useState<'signup' | 'login'>('signup');
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [selectedCountry, setSelectedCountry] = useState(COUNTRIES_LIST[0].name);
+  const [selectedAvatar, setSelectedAvatar] = useState(AVATAR_CHOICES[0]);
+  const [interestsInput, setInterestsInput] = useState('');
+  const [selectedTags, setSelectedTags] = useState<string[]>(['Web Dev', 'Design']);
+
+  const [loginHandle, setLoginHandle] = useState('');
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+    );
+  };
+
+  const handleCreateAccount = (e: React.FormEvent) => {
+    e.preventDefault();
+    const countryObj =
+      COUNTRIES_LIST.find((c) => c.name === selectedCountry) || COUNTRIES_LIST[0];
+    const customTags = interestsInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const combined = Array.from(new Set([...selectedTags, ...customTags]));
+
+    joinGuild({
+      username: username.trim() || 'NewExplorer',
+      email: email.trim(),
+      country: countryObj.name,
+      flag: countryObj.flag,
+      avatarId: selectedAvatar,
+      interests: combined,
+      skills: combined.slice(0, 3),
+    });
+
+    navigate('/my-base');
+  };
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    loginDemoUser(loginHandle);
+    navigate('/my-base');
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
+      {/* Header Banner matching the picture */}
+      <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 mb-7">
+        <div>
+          <h1 className="font-display font-black uppercase text-4xl sm:text-5xl text-[#162447] tracking-tight">
+            {mode === 'signup' ? 'JOIN THE GUILD' : 'WELCOME BACK'}
+          </h1>
+          <p className="text-base sm:text-lg font-medium text-[#475569] mt-1">
+            {mode === 'signup'
+              ? 'Be part of something bigger.'
+              : 'Step right back into your base.'}
+          </p>
+        </div>
+        <JoinGlobeArt className="w-36 h-28 sm:w-44 sm:h-36 shrink-0" />
+      </div>
+
+      {/* Centered Account Card */}
+      <div className="guild-card p-6 sm:p-8 bg-white max-w-xl mx-auto">
+        {mode === 'signup' ? (
+          <form onSubmit={handleCreateAccount} className="space-y-4">
+            {/* Avatar Picker */}
+            <div>
+              <label className="block text-xs font-extrabold uppercase text-[#64748B] mb-2">
+                Choose your explorer avatar
+              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                {AVATAR_CHOICES.map((av) => (
+                  <button
+                    key={av}
+                    type="button"
+                    onClick={() => setSelectedAvatar(av)}
+                    className={`p-1 rounded-full transition-all cursor-pointer ${
+                      selectedAvatar === av
+                        ? 'ring-3 ring-[#185ADB] scale-105'
+                        : 'opacity-75 hover:opacity-100'
+                    }`}
+                    aria-label={`Select avatar ${av}`}
+                  >
+                    <MemberAvatar avatarId={av} size="md" />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Username */}
+            <div className="relative">
+              <AtSign className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Choose a username"
+                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+              />
+            </div>
+
+            {/* Email */}
+            <div className="relative">
+              <Mail className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Your email address"
+                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+              />
+            </div>
+
+            {/* Country */}
+            <div className="relative">
+              <Globe2 className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+              <select
+                value={selectedCountry}
+                onChange={(e) => setSelectedCountry(e.target.value)}
+                aria-label="Select your country"
+                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+              >
+                {COUNTRIES_LIST.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.flag} {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Interests */}
+            <div>
+              <div className="relative mb-2.5">
+                <Sparkles className="w-4 h-4 text-[#FF7A1A] absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={interestsInput}
+                  onChange={(e) => setInterestsInput(e.target.value)}
+                  placeholder="Your interests (optional, e.g. Shaders, Robotics)"
+                  className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {INTEREST_PRESETS.map((tag) => {
+                  const active = selectedTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleTag(tag)}
+                      className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#185ADB] text-white border-[#162447]'
+                          : 'bg-[#FDF6E9] text-[#475569] border-[#DCE4F0] hover:border-[#185ADB]'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full mt-2 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
+            >
+              Create Account <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <p className="text-center text-xs font-semibold text-[#64748B] pt-2">
+              Already a member?{' '}
+              <button
+                type="button"
+                onClick={() => setMode('login')}
+                className="text-[#185ADB] font-extrabold hover:underline cursor-pointer"
+              >
+                Log in
+              </button>
+            </p>
+          </form>
+        ) : (
+          <form onSubmit={handleLogin} className="space-y-4">
+            <p className="text-sm text-[#475569]">
+              Enter a member username (e.g. <strong>LunaRaven</strong>, <strong>Zenith</strong>,{' '}
+              <strong>SakuraDev</strong>) or leave blank to sign in as <strong>PranavHarshith</strong>.
+            </p>
+            <div className="relative">
+              <AtSign className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={loginHandle}
+                onChange={(e) => setLoginHandle(e.target.value)}
+                placeholder="Username (e.g. LunaRaven)"
+                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
+            >
+              Enter My Base <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <p className="text-center text-xs font-semibold text-[#64748B] pt-2">
+              New to Guild Base?{' '}
+              <button
+                type="button"
+                onClick={() => setMode('signup')}
+                className="text-[#185ADB] font-extrabold hover:underline cursor-pointer"
+              >
+                Create an account
+              </button>
+            </p>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};

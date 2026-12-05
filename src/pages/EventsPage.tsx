@@ -1,0 +1,209 @@
+import React, { useMemo, useState } from 'react';
+import { Calendar, CheckCircle2, Clock, Globe2, Plus, Sparkles, Users } from 'lucide-react';
+import { useGuild } from '../context/GuildContext';
+import { EventsCalendarArt } from '../components/illustrations/GuildArtwork';
+
+type EventsTab = 'Upcoming' | 'Past Events' | 'Global Calendar';
+
+const TIMEZONE_CHOICES = [
+  { label: 'Auto (Your Local Timezone)', value: 'auto' },
+  { label: 'India (Asia/Kolkata)', value: 'Asia/Kolkata' },
+  { label: 'Canada — Toronto (America/Toronto)', value: 'America/Toronto' },
+  { label: 'UK — London (Europe/London)', value: 'Europe/London' },
+  { label: 'Japan — Tokyo (Asia/Tokyo)', value: 'Asia/Tokyo' },
+  { label: 'Brazil — São Paulo (America/Sao_Paulo)', value: 'America/Sao_Paulo' },
+];
+
+export const EventsPage: React.FC = () => {
+  const { events, registeredEventIds, toggleEventRegistration } = useGuild();
+  const [activeTab, setActiveTab] = useState<EventsTab>('Upcoming');
+  const [selectedTz, setSelectedTz] = useState<string>('auto');
+
+  const detectedTz = useMemo(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    [],
+  );
+  const activeTimeZone = selectedTz === 'auto' ? detectedTz : selectedTz;
+
+  const formatDateBadge = (iso: string) => {
+    const d = new Date(iso);
+    const month = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      timeZone: activeTimeZone,
+    })
+      .format(d)
+      .toUpperCase();
+    const day = new Intl.DateTimeFormat('en-US', {
+      day: '2-digit',
+      timeZone: activeTimeZone,
+    }).format(d);
+    return { month, day };
+  };
+
+  const formatLocalTime = (iso: string, isAllDay?: boolean) => {
+    if (isAllDay) return 'All Day';
+    const d = new Date(iso);
+    return new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZoneName: 'short',
+      timeZone: activeTimeZone,
+    }).format(d);
+  };
+
+  const visibleEvents = events.filter((evt) => {
+    if (activeTab === 'Upcoming') return !evt.isPast;
+    if (activeTab === 'Past Events') return Boolean(evt.isPast);
+    return true;
+  });
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10">
+      {/* Header Banner */}
+      <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6 mb-6">
+        <div>
+          <h1 className="font-display font-black uppercase text-4xl sm:text-5xl text-[#162447] tracking-tight">
+            EVENTS
+          </h1>
+          <p className="text-base sm:text-lg font-medium text-[#475569] mt-1">
+            Meet. Compete. Celebrate.
+          </p>
+          <div className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-[#185ADB] bg-[#EFF6FF] px-3 py-1.5 rounded-full">
+            <Sparkles className="w-3.5 h-3.5" /> {registeredEventIds.length} upcoming RSVP
+            {registeredEventIds.length === 1 ? '' : 's'}
+          </div>
+        </div>
+        <EventsCalendarArt className="w-40 h-32 sm:w-48 sm:h-36 shrink-0" />
+      </div>
+
+      {/* Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-2.5 mb-6">
+        {(['Upcoming', 'Past Events', 'Global Calendar'] as EventsTab[]).map((tab) => {
+          const isActive = activeTab === tab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`guild-pill-btn px-4 py-2 text-sm border-2 ${
+                isActive
+                  ? 'bg-[#185ADB] text-white border-[#162447] shadow-[0_3px_0_0_#162447]'
+                  : 'bg-white text-[#162447] border-[#DCE4F0] hover:border-[#185ADB]'
+              }`}
+            >
+              {tab === 'Upcoming' && <Plus className="w-4 h-4" />}
+              {tab === 'Global Calendar' && <Calendar className="w-4 h-4" />}
+              {tab}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Events List matching the picture */}
+      <div className="space-y-4">
+        {visibleEvents.map((evt) => {
+          const { month, day } = formatDateBadge(evt.isoStart);
+          const timeText = formatLocalTime(evt.isoStart, evt.isAllDay);
+          const isRegistered = registeredEventIds.includes(evt.id);
+
+          return (
+            <article
+              key={evt.id}
+              className="guild-card guild-card-interactive p-5 sm:p-6 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-5"
+            >
+              <div className="flex items-start sm:items-center gap-4 sm:gap-5">
+                {/* Date Badge */}
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#FFF6EB] border-2 border-[#FED7AA] flex flex-col items-center justify-center shrink-0">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA580C]">
+                    {month}
+                  </span>
+                  <span className="font-display font-black text-2xl sm:text-3xl text-[#162447] leading-none mt-0.5">
+                    {day}
+                  </span>
+                </div>
+
+                {/* Event Details */}
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display font-black text-xl text-[#162447]">
+                      {evt.title}
+                    </h2>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#185ADB] text-[11px] font-extrabold">
+                      {evt.category}
+                    </span>
+                  </div>
+                  <p className="text-sm text-[#475569] mt-1">{evt.description}</p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs font-bold text-[#64748B]">
+                    <span className="inline-flex items-center gap-1.5 text-[#162447]">
+                      <Clock className="w-3.5 h-3.5 text-[#185ADB]" />
+                      {timeText}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[#16A34A]">
+                      <Globe2 className="w-3.5 h-3.5" /> {evt.format}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5" /> {evt.attendeeCount} going
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action CTA */}
+              <div className="shrink-0">
+                {evt.isPast ? (
+                  <span className="guild-pill-btn bg-[#F1F5F9] text-[#64748B] px-5 py-2.5 text-sm border border-[#CBD5E1]">
+                    Archived
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => toggleEventRegistration(evt.id)}
+                    className={`guild-pill-btn px-6 py-2.5 text-sm border-2 transition-all ${
+                      isRegistered
+                        ? 'bg-[#DCFCE7] text-[#15803D] border-[#22C55E]'
+                        : 'bg-[#185ADB] hover:bg-[#0F43B0] text-white border-[#162447] shadow-[0_3px_0_0_#162447]'
+                    }`}
+                  >
+                    {isRegistered ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" /> Registered
+                      </>
+                    ) : (
+                      evt.ctaLabel
+                    )}
+                  </button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Bottom Timezone Banner matching the picture */}
+      <div className="mt-6 rounded-2xl bg-[#EEF5FF] border-2 border-[#CFE0F7] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full bg-[#38BDF8] border-2 border-[#162447] flex items-center justify-center text-white shrink-0">
+            <Globe2 className="w-4 h-4 text-[#162447]" />
+          </div>
+          <div className="text-xs sm:text-sm font-bold text-[#162447]">
+            Times are shown in your local timezone:{' '}
+            <span className="text-[#185ADB]">{activeTimeZone}</span>
+          </div>
+        </div>
+
+        <select
+          value={selectedTz}
+          onChange={(e) => setSelectedTz(e.target.value)}
+          aria-label="Preview timezone"
+          className="px-3 py-1.5 rounded-xl border-2 border-[#CFE0F7] bg-white text-xs font-bold text-[#162447] focus:border-[#185ADB] focus:outline-none"
+        >
+          {TIMEZONE_CHOICES.map((tz) => (
+            <option key={tz.value} value={tz.value}>
+              {tz.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+};

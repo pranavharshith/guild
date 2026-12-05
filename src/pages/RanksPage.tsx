@@ -1,0 +1,221 @@
+import React from 'react';
+import { Award, CheckCircle2, Sparkles, Star, Trophy } from 'lucide-react';
+import { useGuild } from '../context/GuildContext';
+import {
+  ACHIEVEMENT_BADGES,
+  getNextRankForXp,
+  getRankForXp,
+  HALL_OF_FAME,
+  RANK_TIERS,
+} from '../data/ranks';
+import {
+  MemberAvatar,
+  MountainSummitArt,
+  RanksCrestArt,
+} from '../components/illustrations/GuildArtwork';
+
+export const RanksPage: React.FC = () => {
+  const { currentUser } = useGuild();
+  const userXp = currentUser?.xp ?? 0;
+  const currentRank = getRankForXp(userXp);
+  const nextRank = getNextRankForXp(userXp);
+
+  const progressPct = nextRank
+    ? Math.min(
+        100,
+        Math.round(((userXp - currentRank.minXp) / (nextRank.minXp - currentRank.minXp)) * 100),
+      )
+    : 100;
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10 space-y-10">
+      {/* Header Banner */}
+      <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
+        <div>
+          <h1 className="font-display font-black uppercase text-4xl sm:text-5xl text-[#162447] tracking-tight">
+            RANKS &amp; ACHIEVEMENTS
+          </h1>
+          <p className="text-base sm:text-lg font-medium text-[#475569] mt-1">
+            Contribute. Grow. Be Legendary.
+          </p>
+          <p className="text-xs font-bold text-[#64748B] mt-2 max-w-xl">
+            Contribution-based progression — recognition comes from helping newcomers, shipping projects, and teaching the guild, never popularity contests.
+          </p>
+        </div>
+        <RanksCrestArt className="w-36 h-32 sm:w-44 sm:h-36 shrink-0" />
+      </div>
+
+      {/* Main 2-Column Ranks Ladder + Summit Mountain Artwork matching the picture */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: 6 Rank Tier Cards */}
+        <div className="lg:col-span-7 space-y-3.5">
+          {RANK_TIERS.map((tier, idx) => {
+            const isCurrent = currentUser && currentRank.name === tier.name;
+            const isUnlocked = currentUser && userXp >= tier.minXp;
+            return (
+              <div
+                key={tier.name}
+                className={`guild-card p-4 sm:p-5 flex items-center justify-between gap-4 transition-all ${
+                  isCurrent
+                    ? 'border-[#185ADB] bg-[#EFF6FF] ring-2 ring-[#185ADB]/20'
+                    : 'bg-white'
+                }`}
+              >
+                <div className="flex items-center gap-4">
+                  {/* Shield Star Emblem */}
+                  <div
+                    className="w-14 h-14 rounded-2xl border-2 border-[#162447] flex items-center justify-center shrink-0 shadow-[0_3px_0_0_#162447]"
+                    style={{ backgroundColor: tier.color }}
+                  >
+                    <Star className="w-7 h-7 text-white fill-[#FFD43B]" />
+                  </div>
+
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display font-black text-xl text-[#162447]">
+                        {tier.name}
+                      </h2>
+                      {isCurrent && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#185ADB] text-white text-[11px] font-extrabold">
+                          Your Rank
+                        </span>
+                      )}
+                      {!isCurrent && isUnlocked && (
+                        <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
+                      )}
+                    </div>
+                    <p className="text-sm font-medium text-[#475569] mt-0.5">
+                      {tier.requirement}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {tier.perks.slice(0, 2).map((perk) => (
+                        <span
+                          key={perk}
+                          className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#FDF6E9] text-[#475569]"
+                        >
+                          {perk}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <div className="font-display font-black text-sm text-[#162447]">
+                    Tier {idx + 1}
+                  </div>
+                  <div className="text-xs font-extrabold text-[#185ADB]">
+                    {tier.minXp.toLocaleString()} XP
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Right: Mountain Peak Artwork + Personal Progress */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="guild-card p-6 bg-white flex flex-col items-center">
+            <MountainSummitArt className="w-full h-72" />
+            {currentUser && (
+              <div className="w-full mt-4 p-4 rounded-2xl bg-[#FDF6E9] border-2 border-[#E8DEC8]">
+                <div className="flex items-center justify-between text-xs font-extrabold text-[#162447] mb-2">
+                  <span>
+                    Current: {currentRank.name} ({userXp.toLocaleString()} XP)
+                  </span>
+                  {nextRank ? (
+                    <span className="text-[#185ADB]">
+                      Next: {nextRank.name} ({nextRank.minXp.toLocaleString()} XP)
+                    </span>
+                  ) : (
+                    <span className="text-[#7C3AED]">Max Rank Reached!</span>
+                  )}
+                </div>
+                <div className="w-full h-3.5 rounded-full bg-white border-2 border-[#162447] overflow-hidden">
+                  <div
+                    className="h-full bg-[#185ADB] transition-all duration-500"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Achievement Badges */}
+      <section>
+        <div className="flex items-center gap-2 mb-4">
+          <Award className="w-6 h-6 text-[#FF7A1A]" />
+          <h2 className="font-display font-black uppercase text-2xl text-[#162447]">
+            ACHIEVEMENT BADGES
+          </h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {ACHIEVEMENT_BADGES.map((badge) => (
+            <div key={badge.id} className="guild-card p-5 bg-white flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-[#FFFBEB] border-2 border-[#FDE68A] flex items-center justify-center text-2xl shrink-0">
+                {badge.icon}
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-display font-extrabold text-base text-[#162447]">
+                    {badge.name}
+                  </h3>
+                  <span className="text-[11px] font-extrabold text-[#D97706] bg-[#FEF3C7] px-2 py-0.5 rounded-full">
+                    +{badge.xpBonus} XP
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#475569] mt-1">{badge.description}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* The Hall of Fame */}
+      <section>
+        <div className="flex items-center justify-between gap-4 mb-4">
+          <div className="flex items-center gap-2">
+            <Trophy className="w-6 h-6 text-[#185ADB]" />
+            <h2 className="font-display font-black uppercase text-2xl text-[#162447]">
+              THE HALL OF FAME
+            </h2>
+          </div>
+          <span className="text-xs font-bold text-[#64748B] inline-flex items-center gap-1">
+            <Sparkles className="w-3.5 h-3.5 text-[#FF7A1A]" /> Exceptional impact, not activity spam
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {HALL_OF_FAME.map((item) => (
+            <div
+              key={item.id}
+              className="guild-brutal-card p-5 bg-[#FFFDF8] flex flex-col justify-between"
+            >
+              <div>
+                <span className="inline-block px-3 py-0.5 rounded-full bg-[#FFD43B] border border-[#162447] text-[11px] font-extrabold text-[#162447]">
+                  {item.tag}
+                </span>
+                <h3 className="font-display font-black text-lg text-[#162447] mt-3">
+                  {item.title}
+                </h3>
+                <p className="text-sm text-[#475569] mt-1.5 leading-relaxed">{item.impact}</p>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-[#E8DEC8] flex items-center gap-2.5">
+                <MemberAvatar avatarId={item.avatarId} size="sm" />
+                <div className="text-xs">
+                  <div className="font-extrabold text-[#162447]">{item.member}</div>
+                  <div className="text-[#64748B]">
+                    {item.flag} {item.country}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+};

@@ -1,0 +1,413 @@
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  Bookmark,
+  CheckCircle2,
+  Clock,
+  Plus,
+  Sparkles,
+  Star,
+  Users,
+} from 'lucide-react';
+import { useGuild } from '../context/GuildContext';
+import { Quest, QuestCategory } from '../types/guild';
+import { QuestArtIcon, TrophyBannerArt } from '../components/illustrations/GuildArtwork';
+import { Modal } from '../components/ui/Modal';
+
+const CATEGORIES: ('All' | QuestCategory)[] = [
+  'All',
+  'Creative',
+  'Technical',
+  'Social',
+  'Knowledge',
+  'Community',
+];
+
+const CATEGORY_STYLE: Record<QuestCategory, { pillBg: string; artBg: string; dot: string }> = {
+  Creative: { pillBg: 'bg-[#FFF3E0] text-[#EA580C]', artBg: 'bg-[#E6F2FF]', dot: 'bg-[#FF7A1A]' },
+  Technical: { pillBg: 'bg-[#DCFCE7] text-[#15803D]', artBg: 'bg-[#E0F2FE]', dot: 'bg-[#22C55E]' },
+  Social: { pillBg: 'bg-[#FEF3C7] text-[#B45309]', artBg: 'bg-[#E6FAF0]', dot: 'bg-[#F59E0B]' },
+  Knowledge: { pillBg: 'bg-[#E0F2FE] text-[#0369A1]', artBg: 'bg-[#FFFBEB]', dot: 'bg-[#38BDF8]' },
+  Community: { pillBg: 'bg-[#F3E8FF] text-[#7E22CE]', artBg: 'bg-[#F5F3FF]', dot: 'bg-[#8B5CF6]' },
+};
+
+export const QuestsPage: React.FC = () => {
+  const {
+    quests,
+    joinedQuestIds,
+    completedQuestIds,
+    savedQuestIds,
+    joinQuest,
+    toggleSaveQuest,
+    submitQuest,
+    proposeQuest,
+  } = useGuild();
+
+  const [selectedCategory, setSelectedCategory] = useState<'All' | QuestCategory>('All');
+  const [activeQuest, setActiveQuest] = useState<Quest | null>(null);
+  const [submitNotes, setSubmitNotes] = useState('');
+  const [submitLink, setSubmitLink] = useState('');
+  const [proposeOpen, setProposeOpen] = useState(false);
+
+  const [newTitle, setNewTitle] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [newCat, setNewCat] = useState<QuestCategory>('Creative');
+  const [newDuration, setNewDuration] = useState('48 Hours');
+  const [newXp, setNewXp] = useState(350);
+
+  const filteredQuests =
+    selectedCategory === 'All'
+      ? quests
+      : quests.filter((q) => q.category === selectedCategory);
+
+  const handleOpenQuest = (quest: Quest) => {
+    setActiveQuest(quest);
+    setSubmitNotes('');
+    setSubmitLink('');
+  };
+
+  const handleCompleteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeQuest) return;
+    submitQuest(
+      activeQuest.id,
+      submitNotes.trim() || 'Completed quest deliverables!',
+      submitLink.trim() || undefined,
+    );
+    setActiveQuest(null);
+  };
+
+  const handleProposeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitle.trim() || !newDesc.trim()) return;
+    proposeQuest({
+      title: newTitle,
+      description: newDesc,
+      category: newCat,
+      durationLabel: newDuration,
+      xp: newXp,
+    });
+    setNewTitle('');
+    setNewDesc('');
+    setProposeOpen(false);
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10">
+      {/* Header Banner */}
+      <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6 mb-6">
+        <div>
+          <h1 className="font-display font-black uppercase text-4xl sm:text-5xl text-[#162447] tracking-tight">
+            QUEST BOARD
+          </h1>
+          <p className="text-base sm:text-lg font-medium text-[#475569] mt-1">
+            Take on challenges. Earn rewards.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setProposeOpen(true)}
+              className="guild-pill-btn bg-[#FF7A1A] hover:bg-[#E86100] text-white px-5 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+            >
+              <Plus className="w-4 h-4" /> Propose a Quest
+            </button>
+            <span className="text-xs font-bold text-[#64748B]">
+              {joinedQuestIds.length} active · {completedQuestIds.length} completed
+            </span>
+          </div>
+        </div>
+        <TrophyBannerArt className="w-40 h-32 sm:w-48 sm:h-36 shrink-0" />
+      </div>
+
+      {/* Category Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2.5 mb-7">
+        {CATEGORIES.map((cat) => {
+          const isActive = selectedCategory === cat;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`guild-pill-btn px-4 py-2 text-sm border-2 ${
+                isActive
+                  ? 'bg-[#185ADB] text-white border-[#162447] shadow-[0_3px_0_0_#162447]'
+                  : 'bg-white text-[#162447] border-[#DCE4F0] hover:border-[#185ADB]'
+              }`}
+            >
+              {cat === 'All' ? '★ All Quests' : cat}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 2-Column Quest Cards Grid matching the picture */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {filteredQuests.map((quest) => {
+          const catStyle = CATEGORY_STYLE[quest.category];
+          const isJoined = joinedQuestIds.includes(quest.id);
+          const isCompleted = completedQuestIds.includes(quest.id);
+          const isSaved = savedQuestIds.includes(quest.id);
+
+          return (
+            <article key={quest.id} className="guild-card guild-card-interactive p-5 sm:p-6 bg-white flex flex-col justify-between">
+              <div className="flex items-start gap-4 sm:gap-5">
+                {/* Left Illustrated Thumbnail */}
+                <div
+                  className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl ${catStyle.artBg} border-2 border-[#DCE4F0] flex items-center justify-center shrink-0`}
+                >
+                  <QuestArtIcon iconType={quest.iconType} className="w-20 h-20" />
+                </div>
+
+                {/* Right Text */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-extrabold ${catStyle.pillBg}`}
+                    >
+                      <span className={`w-2 h-2 rounded-full ${catStyle.dot}`} />
+                      {quest.category}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleSaveQuest(quest.id)}
+                      className={`p-1.5 rounded-full border transition-colors cursor-pointer ${
+                        isSaved
+                          ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#D97706]'
+                          : 'border-transparent text-[#94A3B8] hover:text-[#162447]'
+                      }`}
+                      aria-label={isSaved ? 'Remove saved quest' : 'Save quest'}
+                      title={isSaved ? 'Saved in My Base' : 'Save quest'}
+                    >
+                      <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
+
+                  <h2 className="font-display font-black text-xl text-[#162447] mt-2 leading-snug">
+                    {quest.title}
+                  </h2>
+                  <p className="text-sm text-[#475569] mt-1 leading-relaxed">
+                    {quest.description}
+                  </p>
+                </div>
+              </div>
+
+              {/* Meta + Action Button */}
+              <div className="mt-5 pt-4 border-t border-[#EEF2F7] space-y-3">
+                <div className="flex items-center justify-between text-xs font-bold text-[#475569]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#185ADB]" />
+                    {quest.joinedCount >= 1000
+                      ? `${(quest.joinedCount / 1000).toFixed(1)}K joined`
+                      : `${quest.joinedCount} joined`}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#64748B]">
+                    <Clock className="w-3.5 h-3.5" /> {quest.durationLabel}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-extrabold text-[#D97706]">
+                    <Star className="w-4 h-4 fill-[#FFD43B] text-[#F59E0B]" /> {quest.xp} XP
+                  </span>
+                </div>
+
+                {isCompleted ? (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenQuest(quest)}
+                    className="w-full guild-pill-btn bg-[#DCFCE7] text-[#15803D] border-2 border-[#22C55E] py-3 text-sm"
+                  >
+                    <CheckCircle2 className="w-4 h-4" /> Completed (+{quest.xp} XP Earned)
+                  </button>
+                ) : isJoined ? (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenQuest(quest)}
+                    className="w-full guild-pill-btn bg-[#FF7A1A] hover:bg-[#E86100] text-white border-2 border-[#162447] shadow-[0_3px_0_0_#162447] py-3 text-sm"
+                  >
+                    Submit Work & Claim {quest.xp} XP <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      joinQuest(quest.id);
+                      handleOpenQuest(quest);
+                    }}
+                    className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white border-2 border-[#162447] shadow-[0_3px_0_0_#162447] py-3 text-sm"
+                  >
+                    Join Quest <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Quest Detail & Submission Modal */}
+      <Modal
+        open={Boolean(activeQuest)}
+        onClose={() => setActiveQuest(null)}
+        title={activeQuest?.title}
+        subtitle={activeQuest ? `${activeQuest.category} · ${activeQuest.durationLabel} · +${activeQuest.xp} XP` : ''}
+      >
+        {activeQuest && (
+          <div className="space-y-5">
+            <p className="text-sm sm:text-base text-[#334155] leading-relaxed bg-[#FDF6E9] p-4 rounded-2xl border border-[#E8DEC8]">
+              {activeQuest.fullBrief}
+            </p>
+
+            <div>
+              <h4 className="font-display font-extrabold text-sm uppercase text-[#162447] mb-2">
+                Deliverables
+              </h4>
+              <ul className="space-y-1.5 text-sm text-[#475569]">
+                {activeQuest.deliverables.map((d, i) => (
+                  <li key={i} className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#FF7A1A] shrink-0" />
+                    <span>{d}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {completedQuestIds.includes(activeQuest.id) ? (
+              <div className="p-4 rounded-2xl bg-[#DCFCE7] border-2 border-[#22C55E] text-[#15803D] font-bold text-sm flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5" /> You already completed this quest and earned +{activeQuest.xp} XP!
+              </div>
+            ) : (
+              <form onSubmit={handleCompleteSubmit} className="space-y-3 pt-2 border-t border-[#EEF2F7]">
+                <h4 className="font-display font-extrabold text-sm uppercase text-[#162447]">
+                  Submit Your Quest Work
+                </h4>
+                <div>
+                  <label className="block text-xs font-bold text-[#475569] mb-1">
+                    What did you make or do?
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={submitNotes}
+                    onChange={(e) => setSubmitNotes(e.target.value)}
+                    placeholder="Share a quick summary of what you built, designed, or shared..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#475569] mb-1">
+                    Demo / Repo / Showcase Link (optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={submitLink}
+                    onChange={(e) => setSubmitLink(e.target.value)}
+                    placeholder="https://github.com/..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
+                  />
+                </div>
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveQuest(null)}
+                    className="guild-pill-btn bg-white border-2 border-[#DCE4F0] px-4 py-2.5 text-sm text-[#475569]"
+                  >
+                    Save for Later
+                  </button>
+                  <button
+                    type="submit"
+                    className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                  >
+                    Complete Quest (+{activeQuest.xp} XP)
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Propose New Quest Modal */}
+      <Modal
+        open={proposeOpen}
+        onClose={() => setProposeOpen(false)}
+        title="Propose a Guild Quest"
+        subtitle="Create a challenge or activity for members across the world."
+      >
+        <form onSubmit={handleProposeSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-[#162447] mb-1">Quest Title</label>
+            <input
+              type="text"
+              required
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder="e.g. Build a 1-page interactive postcard"
+              className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#162447] mb-1">Category</label>
+              <select
+                value={newCat}
+                onChange={(e) => setNewCat(e.target.value as QuestCategory)}
+                className="w-full px-3 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm font-semibold bg-white"
+              >
+                {CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#162447] mb-1">Duration</label>
+              <input
+                type="text"
+                value={newDuration}
+                onChange={(e) => setNewDuration(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#162447] mb-1">XP Reward</label>
+              <input
+                type="number"
+                min={100}
+                max={1000}
+                step={50}
+                value={newXp}
+                onChange={(e) => setNewXp(Number(e.target.value))}
+                className="w-full px-3 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm bg-white"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#162447] mb-1">Description</label>
+            <textarea
+              rows={3}
+              required
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+              placeholder="Describe what members should create, learn, or collaborate on..."
+              className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
+            />
+          </div>
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => setProposeOpen(false)}
+              className="guild-pill-btn bg-white border-2 border-[#DCE4F0] px-4 py-2.5 text-sm text-[#475569]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+            >
+              Publish Quest
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+};
