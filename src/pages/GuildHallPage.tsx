@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -53,6 +53,16 @@ export const GuildHallPage: React.FC = () => {
   const [selectedPollOption, setSelectedPollOption] = useState<string>(
     votedPollOptionId || pollOptions[0]?.id || '',
   );
+
+  useEffect(() => {
+    if (votedPollOptionId && pollOptions.some((o) => o.id === votedPollOptionId)) {
+      setSelectedPollOption(votedPollOptionId);
+      return;
+    }
+    if (!pollOptions.some((o) => o.id === selectedPollOption)) {
+      setSelectedPollOption(pollOptions[0]?.id || '');
+    }
+  }, [pollOptions, votedPollOptionId, selectedPollOption]);
   const [openReplyPostId, setOpenReplyPostId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [reportTarget, setReportTarget] = useState<GuildPost | null>(null);

@@ -1,6 +1,6 @@
 import React, { useLayoutEffect } from 'react';
-import { HashRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { GuildProvider } from './context/GuildContext';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { GuildProvider, useGuild } from './context/GuildContext';
 import { Layout } from './components/layout/Layout';
 import { HomePage } from './pages/HomePage';
 import { GuildHallPage } from './pages/GuildHallPage';
@@ -27,23 +27,38 @@ const ScrollToTop: React.FC = () => {
   return null;
 };
 
+const AppRoutes: React.FC = () => {
+  const { passwordRecoveryMode } = useGuild();
+  const { pathname } = useLocation();
+
+  if (passwordRecoveryMode && pathname !== '/join') {
+    return <Navigate to="/join" replace />;
+  }
+
+  return (
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/guild-hall" element={<GuildHallPage />} />
+      <Route path="/quests" element={<QuestsPage />} />
+      <Route path="/projects" element={<ProjectsPage />} />
+      <Route path="/events" element={<EventsPage />} />
+      <Route path="/members" element={<MembersPage />} />
+      <Route path="/ranks" element={<RanksPage />} />
+      <Route path="/join" element={<JoinPage />} />
+      <Route path="/my-base" element={<MyBasePage />} />
+      {/* Handle Supabase OAuth/confirmation/recovery fragments safely instead of rendering a blank page */}
+      <Route path="*" element={<Navigate to={passwordRecoveryMode ? '/join' : '/'} replace />} />
+    </Routes>
+  );
+};
+
 export function App() {
   return (
     <GuildProvider>
       <HashRouter>
         <ScrollToTop />
         <Layout>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/guild-hall" element={<GuildHallPage />} />
-            <Route path="/quests" element={<QuestsPage />} />
-            <Route path="/projects" element={<ProjectsPage />} />
-            <Route path="/events" element={<EventsPage />} />
-            <Route path="/members" element={<MembersPage />} />
-            <Route path="/ranks" element={<RanksPage />} />
-            <Route path="/join" element={<JoinPage />} />
-            <Route path="/my-base" element={<MyBasePage />} />
-          </Routes>
+          <AppRoutes />
         </Layout>
       </HashRouter>
     </GuildProvider>

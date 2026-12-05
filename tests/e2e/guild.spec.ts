@@ -44,6 +44,27 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
 
     const signInBtn = page.getByRole('button', { name: /Sign In →/i });
     await expect(signInBtn).toBeDisabled();
+    await expect(page.locator('#login-email')).toHaveAttribute('autocomplete', 'email');
+    await expect(page.locator('#login-password')).toHaveAttribute('autocomplete', 'current-password');
+
+    // Forgot password? flow should render Turnstile cleanly and disable reset button pre-verification
+    await page.getByRole('button', { name: /Forgot password\?/i }).click();
+    const resetWidget = page.locator('#cf-turnstile-reset');
+    await expect(resetWidget).toBeVisible();
+    await expect(
+      page.locator('#cf-turnstile-reset input[name="cf-turnstile-response"]'),
+    ).toBeAttached({ timeout: 15_000 });
+    const resetBox = await resetWidget.boundingBox();
+    expect(resetBox).not.toBeNull();
+    expect(resetBox!.height).toBeGreaterThanOrEqual(60);
+    await expect(page.getByRole('button', { name: /Send Reset Link →/i })).toBeDisabled();
+  });
+
+  test('Unknown route or auth callback hash safely redirects without blank screen', async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}nonexistent-callback-route`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 
   test('Guild Hall tabs, post search, Polls display, and guest composer prompt work', async ({

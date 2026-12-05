@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityItem,
   EventRsvpStatus,
@@ -112,10 +112,16 @@ interface JoinPayload {
 interface JoinResult {
   ok: boolean;
   needsEmailConfirmation?: boolean;
+  existingAccount?: boolean;
   error?: string;
 }
 
 interface LoginResult {
+  ok: boolean;
+  error?: string;
+}
+
+interface ResetResult {
   ok: boolean;
   error?: string;
 }
@@ -144,12 +150,16 @@ interface GuildContextValue extends GuildState {
   supabaseUrl: string | null;
   authUserId: string | null;
   authLoading: boolean;
+  passwordRecoveryMode: boolean;
+  clearPasswordRecovery: () => void;
   lastError: string | null;
   clearError: () => void;
   connectSupabase: (url: string, anonKey: string) => Promise<boolean>;
   disconnectSupabase: () => void;
   joinGuild: (payload: JoinPayload) => Promise<JoinResult>;
   loginDemoUser: (email: string, password: string, captchaToken?: string) => Promise<LoginResult>;
+  requestPasswordReset: (email: string, captchaToken?: string) => Promise<ResetResult>;
+  completePasswordReset: (newPassword: string) => Promise<ResetResult>;
   logout: () => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
   joinQuest: (questId: string) => Promise<{ ok: boolean; reason?: string }>;
@@ -196,8 +206,19 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [supabaseConnected, setSupabaseConnected] = useState<boolean>(() => Boolean(getSupabaseConfig()));
   const [supabaseUrl, setSupabaseUrl] = useState<string | null>(() => getSupabaseConfig()?.url ?? null);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const authUserIdRef = useRef<string | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(() => Boolean(getSupabaseConfig()));
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.location.hash.includes('type=recovery'),
+  );
   const [lastError, setLastError] = useState<string | null>(null);
+
+  const setActiveUserId = useCallback((uid: string | null) => {
+    authUserIdRef.current = uid;
+    setAuthUserId(uid);
+  }, []);
+
+  const clearPasswordRecovery = () => setPasswordRecoveryMode(false);
 
   const hydrateFromSupabase = useCallback(async (userId: string | null, userEmail?: string) => {
     const sb = getSupabaseClient();
@@ -293,7 +314,19 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ]);
 
       myProfileData = (profRes.data as Record<string, unknown> | null) ?? null;
-      myRole = (memRes.data?.role as UserProfile['role']) ?? 'member';
+      if (!myProfileData) {
+        const { data: ensured } = await sb.rpc('ensure_guild_profile');
+        if (ensured) {
+          const [retryProf, retryMem] = await Promise.all([
+            sb.from('profiles').select('*').eq('id', userId).maybeSingle(),
+            sb.from('memberships').select('role').eq('profile_id', userId).maybeSingle(),
+          ]);
+          myProfileData = (retryProf.data as Record<string, unknown> | null) ?? null;
+          myRole = (retryMem.data?.role as UserProfile['role']) ?? 'member';
+        }
+      } else {
+        myRole = (memRes.data?.role as UserProfile['role']) ?? 'member';
+      }
       myQuestMembers = (qmRes.data as typeof myQuestMembers) ?? [];
       mySubmissions = (subRes.data as typeof mySubmissions) ?? [];
       myRsvps = (rsvpRes.data as typeof myRsvps) ?? [];
@@ -707,25 +740,42 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
 
+    // Surface Supabase redirect errors cleanly (e.g., expired confirmation or recovery link)
+    try {
+      const searchErr = new URLSearchParams(window.location.search).get('error_description');
+      const hashQuery = window.location.hash.includes('error_description=')
+        ? new URLSearchParams(window.location.hash.replace(/^#/, '')).get('error_description')
+        : null;
+      const urlErr = searchErr || hashQuery;
+      if (urlErr) {
+        setLastError(decodeURIComponent(urlErr.replace(/\+/g, ' ')));
+      }
+    } catch {
+      // Ignore URL parse issues
+    }
+
     let mounted = true;
     void sb.auth.getSession().then(async ({ data }) => {
       if (!mounted) return;
       const uid = data.session?.user?.id ?? null;
-      setAuthUserId(uid);
+      setActiveUserId(uid);
       await hydrateFromSupabase(uid, data.session?.user?.email ?? undefined);
       if (mounted) setAuthLoading(false);
     });
 
-    const { data: authSub } = sb.auth.onAuthStateChange((_event, session) => {
+    const { data: authSub } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecoveryMode(true);
+      }
       const uid = session?.user?.id ?? null;
-      setAuthUserId(uid);
+      setActiveUserId(uid);
       void hydrateFromSupabase(uid, session?.user?.email ?? undefined);
     });
 
     const channel = sb
       .channel('guild-base-realtime')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, () => {
-        void hydrateFromSupabase(authUserId);
+        void hydrateFromSupabase(authUserIdRef.current);
       })
       .subscribe();
 
@@ -734,7 +784,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       authSub.subscription.unsubscribe();
       sb.removeChannel(channel);
     };
-  }, [supabaseConnected, hydrateFromSupabase, authUserId]);
+  }, [supabaseConnected, hydrateFromSupabase, setActiveUserId]);
 
   const clearError = () => setLastError(null);
 
@@ -835,12 +885,25 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { ok: false, error: error.message };
     }
 
+    if (data.user && (!data.user.identities || data.user.identities.length === 0)) {
+      const msg =
+        'An account with this email already exists. Please Sign In or use Forgot Password to set a new password.';
+      setLastError(msg);
+      return { ok: false, existingAccount: true, error: msg };
+    }
+
     if (!data.session) {
       return { ok: true, needsEmailConfirmation: true };
     }
 
     if (data.user) {
-      setAuthUserId(data.user.id);
+      setActiveUserId(data.user.id);
+      await sb.rpc('ensure_guild_profile', {
+        p_username: cleanUsername,
+        p_country: payload.country,
+        p_flag: payload.flag,
+        p_avatar: payload.avatarId || 'pranav',
+      });
       await sb
         .from('profiles')
         .update({
@@ -882,11 +945,15 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       options: { captchaToken },
     });
     if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
+      const friendly =
+        error.message === 'Invalid login credentials'
+          ? 'Invalid email or password. Double-check your password or click "Forgot password?" to reset it.'
+          : error.message;
+      setLastError(friendly);
+      return { ok: false, error: friendly };
     }
     if (data.user) {
-      setAuthUserId(data.user.id);
+      setActiveUserId(data.user.id);
       await hydrateFromSupabase(data.user.id, data.user.email ?? undefined);
       setLastError(null);
       return { ok: true };
@@ -894,10 +961,71 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return { ok: false, error: 'Sign-in failed.' };
   };
 
+  const requestPasswordReset = async (
+    email: string,
+    captchaToken?: string,
+  ): Promise<ResetResult> => {
+    const sb = getSupabaseClient();
+    if (!sb) {
+      const msg = 'Supabase connection is required to reset your password.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
+    if (!email.trim().includes('@')) {
+      const msg = 'Please enter a valid email address.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
+    const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}${window.location.pathname}`,
+      captchaToken,
+    });
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+    setLastError(null);
+    return { ok: true };
+  };
+
+  const completePasswordReset = async (newPassword: string): Promise<ResetResult> => {
+    const sb = getSupabaseClient();
+    if (!sb) {
+      return { ok: false, error: 'Supabase connection is required.' };
+    }
+    const strongPw =
+      newPassword.length >= 12 &&
+      /[a-z]/.test(newPassword) &&
+      /[A-Z]/.test(newPassword) &&
+      /[0-9]/.test(newPassword) &&
+      /[^A-Za-z0-9]/.test(newPassword);
+    if (!strongPw) {
+      const msg =
+        'Password must be at least 12 characters and include uppercase, lowercase, a number, and a special character.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
+    const { data, error } = await sb.auth.updateUser({ password: newPassword });
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+    setPasswordRecoveryMode(false);
+    const uid = data.user?.id ?? authUserIdRef.current;
+    if (uid) {
+      setActiveUserId(uid);
+      await sb.rpc('ensure_guild_profile');
+      await hydrateFromSupabase(uid, data.user?.email ?? undefined);
+    }
+    setLastError(null);
+    return { ok: true };
+  };
+
   const logout = async () => {
     const sb = getSupabaseClient();
     if (sb) await sb.auth.signOut();
-    setAuthUserId(null);
+    setPasswordRecoveryMode(false);
+    setActiveUserId(null);
     await hydrateFromSupabase(null);
   };
 
@@ -1615,12 +1743,16 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         supabaseUrl,
         authUserId,
         authLoading,
+        passwordRecoveryMode,
+        clearPasswordRecovery,
         lastError,
         clearError,
         connectSupabase,
         disconnectSupabase,
         joinGuild,
         loginDemoUser,
+        requestPasswordReset,
+        completePasswordReset,
         logout,
         updateProfile,
         joinQuest,
