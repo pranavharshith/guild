@@ -102,6 +102,17 @@ export const JoinPage: React.FC = () => {
   const turnstileRef = useRef<TurnstileInstance | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState<string | null>(null);
+  const [widgetReady, setWidgetReady] = useState(false);
+
+  const turnstileOptions = useMemo(
+    () => ({
+      theme: 'light' as const,
+      size: 'flexible' as const,
+      appearance: 'always' as const,
+      retry: 'auto' as const,
+    }),
+    [],
+  );
 
   const passwordChecks = useMemo(() => evaluatePassword(password), [password]);
   const isPasswordStrong =
@@ -115,6 +126,14 @@ export const JoinPage: React.FC = () => {
     () => COUNTRIES_LIST.find((c) => c.name === countryName) || { name: countryName, flag: '🌍' },
     [countryName],
   );
+
+  const switchMode = (nextMode: 'signup' | 'login') => {
+    setMode(nextMode);
+    setErrorMsg(null);
+    setCaptchaToken(null);
+    setCaptchaError(null);
+    setWidgetReady(false);
+  };
 
   const resetCaptcha = () => {
     setCaptchaToken(null);
@@ -253,7 +272,7 @@ export const JoinPage: React.FC = () => {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-14 space-y-6">
+    <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-14 space-y-6">
       {/* Banner */}
       <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="space-y-2 text-center md:text-left">
@@ -307,11 +326,7 @@ export const JoinPage: React.FC = () => {
           <div className="flex justify-center gap-2 mb-5">
             <button
               type="button"
-              onClick={() => {
-                setMode('signup');
-                setErrorMsg(null);
-                resetCaptcha();
-              }}
+              onClick={() => switchMode('signup')}
               className={`guild-pill-btn px-6 py-2.5 text-sm border-2 ${
                 mode === 'signup'
                   ? 'bg-[#185ADB] text-white border-[#162447] shadow-[0_3px_0_#162447]'
@@ -322,11 +337,7 @@ export const JoinPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMode('login');
-                setErrorMsg(null);
-                resetCaptcha();
-              }}
+              onClick={() => switchMode('login')}
               className={`guild-pill-btn px-6 py-2.5 text-sm border-2 ${
                 mode === 'login'
                   ? 'bg-[#185ADB] text-white border-[#162447] shadow-[0_3px_0_#162447]'
@@ -337,7 +348,7 @@ export const JoinPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="guild-brutal-card p-6 sm:p-8 bg-white space-y-5">
+          <div className="guild-brutal-card p-4 sm:p-8 bg-white space-y-5">
             {!supabaseConnected && (
               <div className="p-3.5 rounded-2xl bg-[#FEF2F2] border-2 border-[#EF4444] text-xs font-bold text-[#991B1B] flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -589,7 +600,10 @@ export const JoinPage: React.FC = () => {
                 </div>
 
                 {/* Human Verification (Cloudflare Turnstile) */}
-                <div className="rounded-2xl border-2 border-[#DCE4F0] bg-[#F8FAFC] p-4 space-y-2">
+                <div
+                  data-testid="turnstile-container"
+                  className="rounded-2xl border-2 border-[#DCE4F0] bg-[#F8FAFC] p-3 sm:p-4 space-y-2"
+                >
                   <div className="flex items-center justify-between text-xs font-extrabold text-[#162447]">
                     <span className="inline-flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-[#185ADB]" /> Human Verification
@@ -602,25 +616,51 @@ export const JoinPage: React.FC = () => {
                   </div>
 
                   {TURNSTILE_SITE_KEY ? (
-                    <div className="pt-1">
+                    <div className="pt-1 min-h-[68px]">
                       <Turnstile
+                        key="turnstile-signup"
+                        id="cf-turnstile-signup"
                         ref={turnstileRef}
                         siteKey={TURNSTILE_SITE_KEY}
-                        options={{ theme: 'light' }}
+                        options={turnstileOptions}
+                        onWidgetLoad={() => setWidgetReady(true)}
                         onSuccess={(token) => {
                           setCaptchaToken(token);
                           setCaptchaError(null);
                         }}
                         onExpire={() => {
                           setCaptchaToken(null);
+                          setCaptchaError('Verification expired. Please complete the check again.');
+                        }}
+                        onTimeout={() => {
+                          setCaptchaToken(null);
+                          setCaptchaError('Verification timed out. Please retry the check.');
+                        }}
+                        onUnsupported={() => {
+                          setCaptchaToken(null);
+                          setCaptchaError('Browser challenge unsupported. Please try another browser.');
                         }}
                         onError={() => {
                           setCaptchaToken(null);
-                          setCaptchaError('Verification challenge could not load. Please retry.');
+                          setCaptchaError('Verification challenge could not load. Click retry below.');
                         }}
                       />
+                      {!widgetReady && !captchaError && (
+                        <p className="text-[11px] font-semibold text-[#64748B] mt-1">
+                          Loading Cloudflare Turnstile verification...
+                        </p>
+                      )}
                       {captchaError && (
-                        <p className="text-xs font-bold text-[#DC2626] mt-1">{captchaError}</p>
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-[#DC2626]">{captchaError}</p>
+                          <button
+                            type="button"
+                            onClick={resetCaptcha}
+                            className="text-xs font-extrabold text-[#185ADB] underline cursor-pointer shrink-0"
+                          >
+                            Retry
+                          </button>
+                        </div>
                       )}
                     </div>
                   ) : (
@@ -687,7 +727,10 @@ export const JoinPage: React.FC = () => {
                 </div>
 
                 {/* Human Verification (Cloudflare Turnstile) */}
-                <div className="rounded-2xl border-2 border-[#DCE4F0] bg-[#F8FAFC] p-4 space-y-2">
+                <div
+                  data-testid="turnstile-container"
+                  className="rounded-2xl border-2 border-[#DCE4F0] bg-[#F8FAFC] p-3 sm:p-4 space-y-2"
+                >
                   <div className="flex items-center justify-between text-xs font-extrabold text-[#162447]">
                     <span className="inline-flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-[#185ADB]" /> Human Verification
@@ -700,25 +743,51 @@ export const JoinPage: React.FC = () => {
                   </div>
 
                   {TURNSTILE_SITE_KEY ? (
-                    <div className="pt-1">
+                    <div className="pt-1 min-h-[68px]">
                       <Turnstile
+                        key="turnstile-login"
+                        id="cf-turnstile-login"
                         ref={turnstileRef}
                         siteKey={TURNSTILE_SITE_KEY}
-                        options={{ theme: 'light' }}
+                        options={turnstileOptions}
+                        onWidgetLoad={() => setWidgetReady(true)}
                         onSuccess={(token) => {
                           setCaptchaToken(token);
                           setCaptchaError(null);
                         }}
                         onExpire={() => {
                           setCaptchaToken(null);
+                          setCaptchaError('Verification expired. Please complete the check again.');
+                        }}
+                        onTimeout={() => {
+                          setCaptchaToken(null);
+                          setCaptchaError('Verification timed out. Please retry the check.');
+                        }}
+                        onUnsupported={() => {
+                          setCaptchaToken(null);
+                          setCaptchaError('Browser challenge unsupported. Please try another browser.');
                         }}
                         onError={() => {
                           setCaptchaToken(null);
-                          setCaptchaError('Verification challenge could not load. Please retry.');
+                          setCaptchaError('Verification challenge could not load. Click retry below.');
                         }}
                       />
+                      {!widgetReady && !captchaError && (
+                        <p className="text-[11px] font-semibold text-[#64748B] mt-1">
+                          Loading Cloudflare Turnstile verification...
+                        </p>
+                      )}
                       {captchaError && (
-                        <p className="text-xs font-bold text-[#DC2626] mt-1">{captchaError}</p>
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-[#DC2626]">{captchaError}</p>
+                          <button
+                            type="button"
+                            onClick={resetCaptcha}
+                            className="text-xs font-extrabold text-[#185ADB] underline cursor-pointer shrink-0"
+                          >
+                            Retry
+                          </button>
+                        </div>
                       )}
                     </div>
                   ) : (

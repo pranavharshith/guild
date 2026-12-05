@@ -60,15 +60,22 @@ export const EventsPage: React.FC = () => {
     return { month, day };
   };
 
-  const formatLocalTime = (iso: string, isAllDay?: boolean) => {
-    if (isAllDay) return 'All Day';
+  const formatFullDateTime = (iso: string, isAllDay?: boolean) => {
     const d = new Date(iso);
-    return new Intl.DateTimeFormat('en-US', {
+    const datePart = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: activeTimeZone,
+    }).format(d);
+    if (isAllDay) return `${datePart} · All Day (${activeTimeZone})`;
+    const timePart = new Intl.DateTimeFormat('en-US', {
       hour: 'numeric',
       minute: '2-digit',
       timeZoneName: 'short',
       timeZone: activeTimeZone,
     }).format(d);
+    return `${datePart} · ${timePart} (${activeTimeZone})`;
   };
 
   const handleDownloadIcs = (evt: GuildEvent) => {
@@ -136,11 +143,13 @@ export const EventsPage: React.FC = () => {
       <div className="space-y-4">
         {visibleEvents.map((evt) => {
           const { month, day } = formatDateBadge(evt.isoStart);
-          const timeText = formatLocalTime(evt.isoStart, evt.isAllDay);
+          const timeText = formatFullDateTime(evt.isoStart, evt.isAllDay);
           const isRegistered = registeredEventIds.includes(evt.id);
           const rsvpStatus = eventRsvpStatuses[evt.id];
           const isFull = evt.attendeeCount >= evt.capacity;
           const hasReminder = eventReminders.includes(evt.id);
+          const hasStarted = Date.now() > new Date(evt.isoStart).getTime() + (evt.durationMinutes || 60) * 60000;
+          const statusLabel = evt.isPast || hasStarted ? 'Past Event' : 'Upcoming';
 
           return (
             <article
@@ -162,6 +171,15 @@ export const EventsPage: React.FC = () => {
                     <h2 className="font-display font-black text-xl text-[#162447]">{evt.title}</h2>
                     <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#185ADB] text-[11px] font-extrabold">
                       {evt.category}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                        statusLabel === 'Upcoming'
+                          ? 'bg-[#DCFCE7] text-[#15803D]'
+                          : 'bg-[#F1F5F9] text-[#64748B]'
+                      }`}
+                    >
+                      {statusLabel}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B] text-[10px] font-bold">
                       Host TZ: {evt.ianaTimezone}

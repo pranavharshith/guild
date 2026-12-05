@@ -480,26 +480,38 @@ export const GuildHallPage: React.FC = () => {
               )}
 
               {/* Post Composer */}
-              <form onSubmit={handleCreatePost} className="guild-card p-3.5 bg-white flex items-center gap-3">
-                <MemberAvatar avatarId={currentUser?.avatarId || 'pranav'} size="sm" />
-                <input
-                  type="text"
-                  value={composerText}
-                  onChange={(e) => setComposerText(e.target.value)}
-                  placeholder={
-                    currentUser
-                      ? `Share something with the guild (${composerTargetTab})...`
-                      : 'Sign in on Join the Guild to post...'
-                  }
-                  className="flex-1 px-3 py-2 text-sm bg-transparent focus:outline-none text-[#162447] placeholder:text-[#94A3B8]"
-                />
-                <button
-                  type="submit"
-                  className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white px-5 py-2.5 text-sm border-2 border-[#162447] shadow-[0_2px_0_0_#162447]"
-                >
-                  <Send className="w-3.5 h-3.5" /> Post
-                </button>
-              </form>
+              {currentUser ? (
+                <form onSubmit={handleCreatePost} className="guild-card p-3.5 bg-white flex items-center gap-3">
+                  <MemberAvatar avatarId={currentUser.avatarId || 'pranav'} size="sm" />
+                  <input
+                    type="text"
+                    value={composerText}
+                    onChange={(e) => setComposerText(e.target.value)}
+                    placeholder={`Share something with the guild (${composerTargetTab})...`}
+                    aria-label={`Compose a post in ${composerTargetTab}`}
+                    className="flex-1 px-3 py-2 text-sm bg-transparent focus:outline-none text-[#162447] placeholder:text-[#94A3B8]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!composerText.trim()}
+                    className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 text-sm border-2 border-[#162447] shadow-[0_2px_0_0_#162447]"
+                  >
+                    <Send className="w-3.5 h-3.5" /> Post
+                  </button>
+                </form>
+              ) : (
+                <div className="guild-card p-4 bg-[#FFFDF8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs sm:text-sm font-semibold text-[#475569]">
+                    Sign in with a verified Guild Passport to post in <strong className="text-[#162447]">{composerTargetTab}</strong> or reply to threads.
+                  </div>
+                  <Link
+                    to="/join"
+                    className="guild-pill-btn bg-[#FFD43B] hover:bg-[#FACC15] text-[#162447] px-4 py-2 text-xs font-extrabold border-2 border-[#162447] shrink-0"
+                  >
+                    Sign In to Post →
+                  </Link>
+                </div>
+              )}
             </>
           )}
         </div>
