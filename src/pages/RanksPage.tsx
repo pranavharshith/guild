@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, CheckCircle2, Sparkles, Star, Trophy } from 'lucide-react';
+import { Award, CheckCircle2, History, ShieldCheck, Sparkles, Star, Trophy } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
 import {
   ACHIEVEMENT_BADGES,
@@ -15,7 +15,7 @@ import {
 } from '../components/illustrations/GuildArtwork';
 
 export const RanksPage: React.FC = () => {
-  const { currentUser } = useGuild();
+  const { currentUser, xpTransactions } = useGuild();
   const userXp = currentUser?.xp ?? 0;
   const currentRank = getRankForXp(userXp);
   const nextRank = getNextRankForXp(userXp);
@@ -39,15 +39,14 @@ export const RanksPage: React.FC = () => {
             Contribute. Grow. Be Legendary.
           </p>
           <p className="text-xs font-bold text-[#64748B] mt-2 max-w-xl">
-            Contribution-based progression — recognition comes from helping newcomers, shipping projects, and teaching the guild, never popularity contests.
+            Contribution-based progression — recognition comes from verified quest reviews, helping newcomers, and shipping projects, never client-side edits or popularity contests.
           </p>
         </div>
         <RanksCrestArt className="w-36 h-32 sm:w-44 sm:h-36 shrink-0" />
       </div>
 
-      {/* Main 2-Column Ranks Ladder + Summit Mountain Artwork matching the picture */}
+      {/* Main 2-Column Ranks Ladder + Summit Mountain Artwork */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: 6 Rank Tier Cards */}
         <div className="lg:col-span-7 space-y-3.5">
           {RANK_TIERS.map((tier, idx) => {
             const isCurrent = currentUser && currentRank.name === tier.name;
@@ -62,7 +61,6 @@ export const RanksPage: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center gap-4">
-                  {/* Shield Star Emblem */}
                   <div
                     className="w-14 h-14 rounded-2xl border-2 border-[#162447] flex items-center justify-center shrink-0 shadow-[0_3px_0_0_#162447]"
                     style={{ backgroundColor: tier.color }}
@@ -72,9 +70,7 @@ export const RanksPage: React.FC = () => {
 
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-display font-black text-xl text-[#162447]">
-                        {tier.name}
-                      </h2>
+                      <h2 className="font-display font-black text-xl text-[#162447]">{tier.name}</h2>
                       {isCurrent && (
                         <span className="px-2.5 py-0.5 rounded-full bg-[#185ADB] text-white text-[11px] font-extrabold">
                           Your Rank
@@ -84,9 +80,7 @@ export const RanksPage: React.FC = () => {
                         <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
                       )}
                     </div>
-                    <p className="text-sm font-medium text-[#475569] mt-0.5">
-                      {tier.requirement}
-                    </p>
+                    <p className="text-sm font-medium text-[#475569] mt-0.5">{tier.requirement}</p>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {tier.perks.slice(0, 2).map((perk) => (
                         <span
@@ -101,9 +95,7 @@ export const RanksPage: React.FC = () => {
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="font-display font-black text-sm text-[#162447]">
-                    Tier {idx + 1}
-                  </div>
+                  <div className="font-display font-black text-sm text-[#162447]">Tier {idx + 1}</div>
                   <div className="text-xs font-extrabold text-[#185ADB]">
                     {tier.minXp.toLocaleString()} XP
                   </div>
@@ -113,7 +105,6 @@ export const RanksPage: React.FC = () => {
           })}
         </div>
 
-        {/* Right: Mountain Peak Artwork + Personal Progress */}
         <div className="lg:col-span-5 space-y-5">
           <div className="guild-card p-6 bg-white flex flex-col items-center">
             <MountainSummitArt className="w-full h-72" />
@@ -139,6 +130,36 @@ export const RanksPage: React.FC = () => {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* XP Contribution Ledger */}
+          <div className="guild-card p-5 bg-white">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="font-display font-black text-lg text-[#162447] flex items-center gap-1.5">
+                <History className="w-4 h-4 text-[#185ADB]" /> XP Contribution Ledger
+              </h3>
+              <span className="text-[10px] font-extrabold text-[#16A34A] bg-[#DCFCE7] px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3" /> Verified
+              </span>
+            </div>
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {xpTransactions.map((tx) => (
+                <div
+                  key={tx.id}
+                  className="p-2.5 rounded-xl bg-[#FDF6E9] border border-[#E8DEC8] flex items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-[#162447]">{tx.description}</div>
+                    <div className="text-[11px] text-[#64748B]">
+                      {tx.sourceType} · {tx.createdAt}
+                    </div>
+                  </div>
+                  <span className="font-display font-black text-sm text-[#16A34A] shrink-0">
+                    +{tx.amount} XP
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -197,9 +218,7 @@ export const RanksPage: React.FC = () => {
                 <span className="inline-block px-3 py-0.5 rounded-full bg-[#FFD43B] border border-[#162447] text-[11px] font-extrabold text-[#162447]">
                   {item.tag}
                 </span>
-                <h3 className="font-display font-black text-lg text-[#162447] mt-3">
-                  {item.title}
-                </h3>
+                <h3 className="font-display font-black text-lg text-[#162447] mt-3">{item.title}</h3>
                 <p className="text-sm text-[#475569] mt-1.5 leading-relaxed">{item.impact}</p>
               </div>
 

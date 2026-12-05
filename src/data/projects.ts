@@ -10,6 +10,8 @@ export const INITIAL_PROJECTS: GuildProject[] = [
     domain: 'Web',
     status: 'Open',
     image: './images/project-meadow.jpg',
+    githubUrl: 'https://github.com/pranavharshith/guild',
+    demoUrl: 'https://pranavharshith.github.io/guild/',
     memberCount: 24,
     crossBorder: true,
     lookingFor: ['3D Modeler', 'React / Three.js Dev', 'Ambient Sound Designer'],
@@ -23,6 +25,25 @@ export const INITIAL_PROJECTS: GuildProject[] = [
       { id: 't1', title: 'Build interactive lantern light cycle', status: 'done', assignee: 'SakuraDev' },
       { id: 't2', title: 'Add multiplayer cursor fireflies', status: 'doing', assignee: 'DevArjun' },
       { id: 't3', title: 'Design 6 botanical badge seedlings', status: 'todo', assignee: 'Open' },
+    ],
+    milestones: [
+      { id: 'm1', title: 'M1: Clearing & Lantern Lighting', dueDate: 'Dec 10', done: true },
+      { id: 'm2', title: 'M2: Spatial WebAudio Waterfall', dueDate: 'Dec 18', done: false },
+      { id: 'm3', title: 'M3: Public Guild Open-House', dueDate: 'Dec 29', done: false },
+    ],
+    applications: [
+      {
+        id: 'app-1',
+        applicant: 'MateoSol',
+        flag: '🇧🇷',
+        avatarId: 'mateosol',
+        role: 'Ambient Sound Designer',
+        pitch: 'I compose calm acoustic + synth loops and would love to score the waterfall zone!',
+        status: 'Pending',
+      },
+    ],
+    updates: [
+      { id: 'u1', author: 'SakuraDev', text: 'Shipped custom cel-shaded grass shader (60fps on mobile).', createdAt: 'Yesterday' },
     ],
     comments: [
       {
@@ -44,6 +65,7 @@ export const INITIAL_PROJECTS: GuildProject[] = [
     domain: 'Mobile',
     status: 'In Progress',
     image: './images/project-optix.jpg',
+    githubUrl: 'https://github.com/pranavharshith/guild',
     memberCount: 16,
     crossBorder: true,
     lookingFor: ['Mobile UI Designer', 'WebRTC Tester'],
@@ -56,6 +78,14 @@ export const INITIAL_PROJECTS: GuildProject[] = [
       { id: 't4', title: 'QR peer-pairing handshake', status: 'done', assignee: 'Zenith' },
       { id: 't5', title: 'Chunked binary transfer resume', status: 'doing', assignee: 'Rizwen' },
       { id: 't6', title: 'Dark/light high-contrast transfer screen', status: 'todo', assignee: 'Open' },
+    ],
+    milestones: [
+      { id: 'm4', title: 'M1: Android-to-Desktop Local Relay', dueDate: 'Dec 08', done: true },
+      { id: 'm5', title: 'M2: iOS Safari WebRTC Fallback', dueDate: 'Dec 21', done: false },
+    ],
+    applications: [],
+    updates: [
+      { id: 'u2', author: 'Zenith', text: 'Benchmarked 120MB bundle transfer in 11 seconds with zero internet.', createdAt: '5h ago' },
     ],
     comments: [
       {
@@ -77,6 +107,7 @@ export const INITIAL_PROJECTS: GuildProject[] = [
     domain: 'Game',
     status: 'Open',
     image: './images/project-interconnect.jpg',
+    githubUrl: 'https://github.com/pranavharshith/guild',
     memberCount: 32,
     crossBorder: true,
     lookingFor: ['Gameplay Programmer', 'Pixel / Vector Illustrator', 'Narrative Writer'],
@@ -90,6 +121,12 @@ export const INITIAL_PROJECTS: GuildProject[] = [
       { id: 't8', title: 'Cross-timezone relay mission logs', status: 'doing', assignee: 'Meera' },
       { id: 't9', title: 'Compose upbeat launchpad synth loop', status: 'todo', assignee: 'Open' },
     ],
+    milestones: [
+      { id: 'm6', title: 'M1: Playtest v0.4 Build', dueDate: 'Dec 12', done: true },
+      { id: 'm7', title: 'M2: Co-op Relay Mission 3', dueDate: 'Dec 24', done: false },
+    ],
+    applications: [],
+    updates: [],
     comments: [
       {
         id: 'c3',
@@ -110,6 +147,7 @@ export const INITIAL_PROJECTS: GuildProject[] = [
     domain: 'Game',
     status: 'In Progress',
     image: './images/project-creature.jpg',
+    githubUrl: 'https://github.com/pranavharshith/guild',
     memberCount: 20,
     crossBorder: false,
     lookingFor: ['Illustrator', 'Prompt & Lore Writer'],
@@ -122,6 +160,11 @@ export const INITIAL_PROJECTS: GuildProject[] = [
       { id: 't10', title: 'Modular creature trait SVG combiner', status: 'done', assignee: 'SakuraDev' },
       { id: 't11', title: 'Shareable trading card export', status: 'doing', assignee: 'Kai' },
     ],
+    milestones: [
+      { id: 'm8', title: 'M1: 40 Creature Trait Parts', dueDate: 'Dec 15', done: true },
+    ],
+    applications: [],
+    updates: [],
     comments: [],
   },
   {
@@ -133,6 +176,8 @@ export const INITIAL_PROJECTS: GuildProject[] = [
     domain: 'Web',
     status: 'Completed',
     image: './images/project-meadow.jpg',
+    githubUrl: 'https://github.com/pranavharshith/guild',
+    demoUrl: 'https://pranavharshith.github.io/guild/',
     memberCount: 11,
     crossBorder: true,
     lookingFor: [],
@@ -144,6 +189,13 @@ export const INITIAL_PROJECTS: GuildProject[] = [
     tasks: [
       { id: 't12', title: 'Ship v1.0 to Guild Archive', status: 'done', assignee: 'DevArjun' },
       { id: 't13', title: 'Add 40+ timezone presets', status: 'done', assignee: 'ElenaV' },
+    ],
+    milestones: [
+      { id: 'm9', title: 'M1: Shipped to Guild Archive', dueDate: 'Nov 30', done: true },
+    ],
+    applications: [],
+    updates: [
+      { id: 'u3', author: 'ElenaV', text: 'Completed and archived! Used by 14 guild project teams weekly.', createdAt: '3d ago' },
     ],
     comments: [],
   },

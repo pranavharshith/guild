@@ -1,26 +1,32 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  ArrowRight,
+  Award,
   Bell,
   Bookmark,
   Calendar,
   CheckCircle2,
   Compass,
+  Database,
   FolderKanban,
   LayoutDashboard,
   LogOut,
   RotateCcw,
   Settings,
+  Sparkles,
   Star,
   User,
 } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
 import { getNextRankForXp, getRankForXp } from '../data/ranks';
 import { COUNTRIES_LIST } from '../data/members';
+import { computeProfileCompletion } from '../lib/guildUtils';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
 
 type BaseTab =
   | 'dashboard'
+  | 'passport'
   | 'quests'
   | 'projects'
   | 'events'
@@ -35,12 +41,19 @@ export const MyBasePage: React.FC = () => {
     joinedQuestIds,
     completedQuestIds,
     savedQuestIds,
+    pendingReviewQueue,
     projects,
     joinedProjectIds,
     events,
     registeredEventIds,
     activities,
     notifications,
+    xpTransactions,
+    supabaseConnected,
+    supabaseUrl,
+    lastError,
+    connectSupabase,
+    disconnectSupabase,
     markAllNotificationsRead,
     updateProfile,
     logout,
@@ -50,11 +63,17 @@ export const MyBasePage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<BaseTab>('dashboard');
   const navigate = useNavigate();
 
-  // Editable Profile State
   const [bioDraft, setBioDraft] = useState(currentUser?.bio ?? '');
   const [skillsDraft, setSkillsDraft] = useState(currentUser?.skills.join(', ') ?? '');
+  const [langsDraft, setLangsDraft] = useState(currentUser?.languages.join(', ') ?? 'English');
   const [countryDraft, setCountryDraft] = useState(currentUser?.country ?? 'India');
   const [savedToast, setSavedToast] = useState(false);
+
+  const [sbUrlInput, setSbUrlInput] = useState(supabaseUrl || '');
+  const [sbKeyInput, setSbKeyInput] = useState('');
+  const [sbStatusMsg, setSbStatusMsg] = useState('');
+
+  const completion = useMemo(() => computeProfileCompletion(currentUser), [currentUser]);
 
   if (!currentUser) {
     return (
@@ -90,8 +109,14 @@ export const MyBasePage: React.FC = () => {
   const myProjects = projects.filter((p) => joinedProjectIds.includes(p.id));
   const myEvents = events.filter((e) => registeredEventIds.includes(e.id));
 
-  const sidebarItems: { id: BaseTab; label: string; icon: React.FC<{ className?: string }>; badge?: number }[] = [
+  const sidebarItems: {
+    id: BaseTab;
+    label: string;
+    icon: React.FC<{ className?: string }>;
+    badge?: number;
+  }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'passport', label: 'Guild Passport', icon: Award },
     { id: 'quests', label: 'My Quests', icon: Compass, badge: myQuests.length },
     { id: 'projects', label: 'My Projects', icon: FolderKanban, badge: myProjects.length },
     { id: 'events', label: 'My Events', icon: Calendar, badge: myEvents.length },
@@ -114,6 +139,10 @@ export const MyBasePage: React.FC = () => {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
+      languages: langsDraft
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
       country: countryDraft,
       flag: countryObj?.flag ?? currentUser.flag,
     });
@@ -121,20 +150,28 @@ export const MyBasePage: React.FC = () => {
     setTimeout(() => setSavedToast(false), 2500);
   };
 
+  const handleConnectSupabase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await connectSupabase(sbUrlInput, sbKeyInput);
+    setSbStatusMsg(
+      ok
+        ? 'Connected! Supabase client initialized cleanly.'
+        : 'Could not connect — verify URL and publishable anon key.',
+    );
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10">
-      {/* Header */}
       <div className="mb-6">
         <h1 className="font-display font-black uppercase text-4xl sm:text-5xl text-[#162447] tracking-tight">
           MY BASE
         </h1>
-        <p className="text-base font-medium text-[#475569] mt-0.5">Your personal hub.</p>
+        <p className="text-base font-medium text-[#475569] mt-0.5">Your daily guild headquarters.</p>
       </div>
 
-      {/* Sidebar + Content Grid matching the picture */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Cobalt Sidebar */}
-        <aside className="lg:col-span-3 rounded-3xl bg-[#1557D0] text-white p-4 border-2 border-[#162447] shadow-[0_6px_0_0_#162447] flex flex-col justify-between min-h-[460px]">
+        <aside className="lg:col-span-3 rounded-3xl bg-[#1557D0] text-white p-4 border-2 border-[#162447] shadow-[0_6px_0_0_#162447] flex flex-col justify-between min-h-[500px]">
           <nav className="space-y-1.5" aria-label="My Base navigation">
             {sidebarItems.map((item) => {
               const Icon = item.icon;
@@ -144,7 +181,7 @@ export const MyBasePage: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-bold transition-colors cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-4 py-2.5 rounded-2xl text-sm font-bold transition-colors cursor-pointer ${
                     isActive
                       ? 'bg-[#3B82F6] text-white shadow-inner'
                       : 'text-blue-100 hover:bg-white/10'
@@ -167,7 +204,7 @@ export const MyBasePage: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              logout();
+              void logout();
               navigate('/');
             }}
             className="mt-6 w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-bold text-blue-100 hover:bg-white/10 transition-colors cursor-pointer"
@@ -195,16 +232,24 @@ export const MyBasePage: React.FC = () => {
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('profile')}
-                    className="guild-pill-btn bg-[#FDF6E9] hover:bg-[#F5E8D0] text-[#162447] border border-[#DCE4F0] px-4 py-2 text-xs font-extrabold self-start sm:self-center"
-                  >
-                    Edit Profile
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('passport')}
+                      className="guild-pill-btn bg-[#EFF6FF] text-[#185ADB] border border-[#BFDBFE] px-4 py-2 text-xs font-extrabold"
+                    >
+                      View Passport
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('profile')}
+                      className="guild-pill-btn bg-[#FDF6E9] hover:bg-[#F5E8D0] text-[#162447] border border-[#DCE4F0] px-4 py-2 text-xs font-extrabold"
+                    >
+                      Edit Profile
+                    </button>
+                  </div>
                 </div>
 
-                {/* XP Bar */}
                 <div className="mt-5">
                   <div className="w-full h-3.5 rounded-full bg-[#E9F2FF] border border-[#CFE0F7] overflow-hidden">
                     <div
@@ -220,6 +265,58 @@ export const MyBasePage: React.FC = () => {
                         : 'Guild Legend Summit'}
                     </span>
                   </div>
+                </div>
+              </div>
+
+              {/* WHAT TO DO NEXT — Actionable Daily Prompt */}
+              <div className="guild-brutal-card p-5 bg-[#FFFBEB]">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="font-display font-black text-lg text-[#162447] flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-[#FF7A1A]" /> What To Do Next
+                  </h3>
+                  <span className="text-xs font-extrabold text-[#185ADB]">
+                    Profile {completion.percent}% complete
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Link
+                    to="/quests"
+                    className="p-3.5 rounded-2xl bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] transition-colors flex flex-col justify-between"
+                  >
+                    <div className="text-xs font-extrabold text-[#FF7A1A]">ACTIVE QUEST</div>
+                    <div className="font-bold text-sm text-[#162447] mt-1">
+                      Submit evidence for {myQuests[0]?.title || 'a new quest'}
+                    </div>
+                    <span className="text-xs font-bold text-[#185ADB] mt-2 inline-flex items-center gap-1">
+                      Go to Quest Board <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </Link>
+
+                  <Link
+                    to="/quests"
+                    className="p-3.5 rounded-2xl bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] transition-colors flex flex-col justify-between"
+                  >
+                    <div className="text-xs font-extrabold text-[#10B981]">PEER REVIEW</div>
+                    <div className="font-bold text-sm text-[#162447] mt-1">
+                      {pendingReviewQueue.length} guild submissions waiting for feedback
+                    </div>
+                    <span className="text-xs font-bold text-[#185ADB] mt-2 inline-flex items-center gap-1">
+                      Open Review Queue <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </Link>
+
+                  <Link
+                    to="/members"
+                    className="p-3.5 rounded-2xl bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] transition-colors flex flex-col justify-between"
+                  >
+                    <div className="text-xs font-extrabold text-[#185ADB]">CROSS-BORDER MATCH</div>
+                    <div className="font-bold text-sm text-[#162447] mt-1">
+                      Meet your recommended global teammates &amp; Open Table
+                    </div>
+                    <span className="text-xs font-bold text-[#185ADB] mt-2 inline-flex items-center gap-1">
+                      Explore Matches <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </Link>
                 </div>
               </div>
 
@@ -308,6 +405,81 @@ export const MyBasePage: React.FC = () => {
             </>
           )}
 
+          {activeTab === 'passport' && (
+            <div className="guild-brutal-card p-6 sm:p-7 bg-[#FFFDF8] space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8DEC8] pb-5">
+                <div className="flex items-center gap-4">
+                  <MemberAvatar avatarId={currentUser.avatarId} size="xl" />
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-[#185ADB]">
+                      GUILD PASSPORT · PORTABLE PORTFOLIO
+                    </div>
+                    <h2 className="font-display font-black text-3xl text-[#162447]">
+                      {currentUser.displayName}
+                    </h2>
+                    <p className="text-xs font-bold text-[#64748B]">
+                      {currentUser.flag} {currentUser.country} · {currentRank.name} · Joined{' '}
+                      {currentUser.joinedDate}
+                    </p>
+                  </div>
+                </div>
+                <div className="px-4 py-2 rounded-2xl bg-[#FFD43B] border-2 border-[#162447] text-center">
+                  <div className="font-display font-black text-2xl text-[#162447]">
+                    {currentUser.xp.toLocaleString()} XP
+                  </div>
+                  <div className="text-[10px] font-extrabold uppercase text-[#162447]">
+                    Verified Ledger
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <h3 className="font-display font-black text-sm uppercase text-[#64748B] mb-2">
+                    Verified XP History
+                  </h3>
+                  <div className="space-y-2">
+                    {xpTransactions.map((tx) => (
+                      <div
+                        key={tx.id}
+                        className="p-3 rounded-xl bg-white border border-[#DCE4F0] flex items-center justify-between text-xs"
+                      >
+                        <div>
+                          <div className="font-bold text-[#162447]">{tx.description}</div>
+                          <div className="text-[#94A3B8]">{tx.createdAt}</div>
+                        </div>
+                        <span className="font-extrabold text-[#16A34A]">+{tx.amount} XP</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="font-display font-black text-sm uppercase text-[#64748B] mb-2">
+                    Active Collaborations &amp; Skills
+                  </h3>
+                  <div className="p-4 rounded-2xl bg-white border border-[#DCE4F0] space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {currentUser.skills.map((s) => (
+                        <span
+                          key={s}
+                          className="px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#185ADB] text-xs font-bold"
+                        >
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="text-xs text-[#475569]">
+                      Projects joined: <strong>{myProjects.length}</strong> · Completed quests:{' '}
+                      <strong>{completedQuestIds.length}</strong> · Languages:{' '}
+                      <strong>{currentUser.languages.join(', ')}</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'quests' && (
             <div className="guild-card p-6 bg-white space-y-4">
               <div className="flex items-center justify-between">
@@ -337,9 +509,7 @@ export const MyBasePage: React.FC = () => {
                         </div>
                         <span
                           className={`px-3 py-1 rounded-full text-xs font-extrabold ${
-                            done
-                              ? 'bg-[#DCFCE7] text-[#15803D]'
-                              : 'bg-[#FFF7ED] text-[#EA580C]'
+                            done ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FFF7ED] text-[#EA580C]'
                           }`}
                         >
                           {done ? 'Completed ✓' : 'In Progress'}
@@ -355,7 +525,9 @@ export const MyBasePage: React.FC = () => {
           {activeTab === 'projects' && (
             <div className="guild-card p-6 bg-white space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-display font-black text-2xl text-[#162447]">My Projects &amp; Teams</h2>
+                <h2 className="font-display font-black text-2xl text-[#162447]">
+                  My Projects &amp; Teams
+                </h2>
                 <Link to="/projects" className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs">
                   Explore Projects
                 </Link>
@@ -370,11 +542,7 @@ export const MyBasePage: React.FC = () => {
                       to="/projects"
                       className="p-4 rounded-2xl border-2 border-[#DCE4F0] hover:border-[#185ADB] transition-colors flex items-center gap-3.5"
                     >
-                      <img
-                        src={p.image}
-                        alt={p.title}
-                        className="w-16 h-16 rounded-xl object-cover shrink-0"
-                      />
+                      <img src={p.image} alt={p.title} className="w-16 h-16 rounded-xl object-cover shrink-0" />
                       <div>
                         <div className="font-display font-extrabold text-sm text-[#162447]">
                           {p.title}
@@ -393,7 +561,9 @@ export const MyBasePage: React.FC = () => {
           {activeTab === 'events' && (
             <div className="guild-card p-6 bg-white space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-display font-black text-2xl text-[#162447]">My Registered Events</h2>
+                <h2 className="font-display font-black text-2xl text-[#162447]">
+                  My Registered Events
+                </h2>
                 <Link to="/events" className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs">
                   View Schedule
                 </Link>
@@ -457,19 +627,32 @@ export const MyBasePage: React.FC = () => {
           {activeTab === 'profile' && (
             <form onSubmit={handleSaveProfile} className="guild-card p-6 bg-white space-y-4">
               <h2 className="font-display font-black text-2xl text-[#162447]">My Profile</h2>
-              <div>
-                <label className="block text-xs font-bold text-[#162447] mb-1">Country</label>
-                <select
-                  value={countryDraft}
-                  onChange={(e) => setCountryDraft(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm font-semibold bg-white"
-                >
-                  {COUNTRIES_LIST.map((c) => (
-                    <option key={c.name} value={c.name}>
-                      {c.flag} {c.name}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-[#162447] mb-1">Country</label>
+                  <select
+                    value={countryDraft}
+                    onChange={(e) => setCountryDraft(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm font-semibold bg-white"
+                  >
+                    {COUNTRIES_LIST.map((c) => (
+                      <option key={c.name} value={c.name}>
+                        {c.flag} {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#162447] mb-1">
+                    Languages (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={langsDraft}
+                    onChange={(e) => setLangsDraft(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm bg-white"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#162447] mb-1">
@@ -509,22 +692,122 @@ export const MyBasePage: React.FC = () => {
 
           {activeTab === 'settings' && (
             <div className="guild-card p-6 bg-white space-y-5">
-              <h2 className="font-display font-black text-2xl text-[#162447]">Settings</h2>
-              <div className="p-4 rounded-2xl bg-[#FDF6E9] border border-[#E8DEC8] flex items-center justify-between gap-4">
-                <div>
-                  <div className="font-bold text-sm text-[#162447]">
-                    Available for Cross-Border Teams
+              <h2 className="font-display font-black text-2xl text-[#162447]">Settings &amp; Backend</h2>
+
+              <div className="space-y-3">
+                <div className="p-4 rounded-2xl bg-[#FDF6E9] border border-[#E8DEC8] flex items-center justify-between gap-4">
+                  <div>
+                    <div className="font-bold text-sm text-[#162447]">Public Directory Visibility</div>
+                    <div className="text-xs text-[#64748B]">
+                      Allow members to discover your skills and country (email is never exposed).
+                    </div>
                   </div>
-                  <div className="text-xs text-[#64748B]">
-                    Show &ldquo;Open to team up&rdquo; badge on your Member Directory card.
-                  </div>
+                  <input
+                    type="checkbox"
+                    checked={currentUser.isPublic}
+                    onChange={(e) => updateProfile({ isPublic: e.target.checked })}
+                    className="w-5 h-5 accent-[#185ADB] cursor-pointer"
+                  />
                 </div>
-                <input
-                  type="checkbox"
-                  checked={currentUser.availableForTeam}
-                  onChange={(e) => updateProfile({ availableForTeam: e.target.checked })}
-                  className="w-5 h-5 accent-[#185ADB] cursor-pointer"
-                />
+
+                <div className="p-4 rounded-2xl bg-[#FDF6E9] border border-[#E8DEC8] flex items-center justify-between gap-4">
+                  <div>
+                    <div className="font-bold text-sm text-[#162447]">
+                      Available for Cross-Border Teams
+                    </div>
+                    <div className="text-xs text-[#64748B]">
+                      Show &ldquo;Open to team up&rdquo; badge on your Member Directory card.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={currentUser.availableForTeam}
+                    onChange={(e) => updateProfile({ availableForTeam: e.target.checked })}
+                    className="w-5 h-5 accent-[#185ADB] cursor-pointer"
+                  />
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#FDF6E9] border border-[#E8DEC8] flex items-center justify-between gap-4">
+                  <div>
+                    <div className="font-bold text-sm text-[#162447]">
+                      The Open Table Weekly Pairing
+                    </div>
+                    <div className="text-xs text-[#64748B]">
+                      Get matched once a week with a random international member for a short chat.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={currentUser.openTableOptedIn}
+                    onChange={(e) => updateProfile({ openTableOptedIn: e.target.checked })}
+                    className="w-5 h-5 accent-[#185ADB] cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Supabase Live Backend Connector */}
+              <div className="p-5 rounded-2xl bg-[#EFF6FF] border-2 border-[#BFDBFE] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-display font-black text-base text-[#162447] flex items-center gap-2">
+                    <Database className="w-4 h-4 text-[#185ADB]" /> Supabase Backend Connection
+                  </div>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                      supabaseConnected
+                        ? 'bg-[#DCFCE7] text-[#15803D]'
+                        : 'bg-white text-[#64748B] border border-[#DCE4F0]'
+                    }`}
+                  >
+                    {supabaseConnected ? 'Connected' : 'Local Demo Mode'}
+                  </span>
+                </div>
+                <p className="text-xs text-[#475569]">
+                  Paste your Supabase Project URL and <strong>publishable anon key</strong> (never a{' '}
+                  <code>service_role</code> key) after running <code>supabase/migrations/*.sql</code>.
+                </p>
+
+                {lastError && (
+                  <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] text-xs text-[#B91C1C]">
+                    {lastError}
+                  </div>
+                )}
+
+                <form onSubmit={handleConnectSupabase} className="space-y-2.5">
+                  <input
+                    type="url"
+                    required
+                    value={sbUrlInput}
+                    onChange={(e) => setSbUrlInput(e.target.value)}
+                    placeholder="https://your-project-ref.supabase.co"
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#BFDBFE] bg-white text-xs font-medium"
+                  />
+                  <input
+                    type="password"
+                    required
+                    value={sbKeyInput}
+                    onChange={(e) => setSbKeyInput(e.target.value)}
+                    placeholder="Publishable anon key (eyJ...)"
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#BFDBFE] bg-white text-xs font-medium"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="submit"
+                      className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
+                    >
+                      Connect Supabase
+                    </button>
+                    {supabaseConnected && (
+                      <button
+                        type="button"
+                        onClick={disconnectSupabase}
+                        className="guild-pill-btn bg-white text-[#475569] px-4 py-2 text-xs border border-[#DCE4F0]"
+                      >
+                        Disconnect
+                      </button>
+                    )}
+                    {sbStatusMsg && <span className="text-xs font-bold text-[#185ADB]">{sbStatusMsg}</span>}
+                  </div>
+                </form>
               </div>
 
               <div className="pt-3 border-t border-[#EEF2F7] flex items-center justify-between gap-4">

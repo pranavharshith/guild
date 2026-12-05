@@ -1,39 +1,62 @@
 import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Search, Sparkles, UserPlus } from 'lucide-react';
+import {
+  Award,
+  CheckCircle2,
+  Coffee,
+  Globe2,
+  Search,
+  Sparkles,
+  UserPlus,
+} from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
+import { computeCollaboratorMatches, pickOpenTableMatch } from '../lib/guildUtils';
 import { GuildMember } from '../types/guild';
 import { DirectoryTreeArt, MemberAvatar } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
 
 export const MembersPage: React.FC = () => {
-  const { members } = useGuild();
+  const { currentUser, members, updateProfile } = useGuild();
   const [search, setSearch] = useState('');
   const [countryFilter, setCountryFilter] = useState('All');
   const [skillFilter, setSkillFilter] = useState('All');
   const [sortBy, setSortBy] = useState<'active' | 'xp' | 'quests'>('active');
   const [availableOnly, setAvailableOnly] = useState(false);
+  const [showMatching, setShowMatching] = useState(true);
   const [selectedMember, setSelectedMember] = useState<GuildMember | null>(null);
   const [invitedNames, setInvitedNames] = useState<string[]>([]);
 
+  const publicMembers = useMemo(() => members.filter((m) => m.isPublic), [members]);
+
   const countries = useMemo(
-    () => ['All', ...Array.from(new Set(members.map((m) => m.country))).sort()],
-    [members],
+    () => ['All', ...Array.from(new Set(publicMembers.map((m) => m.country))).sort()],
+    [publicMembers],
   );
 
   const skills = useMemo(
-    () => ['All', ...Array.from(new Set(members.flatMap((m) => m.skills))).sort()],
-    [members],
+    () => ['All', ...Array.from(new Set(publicMembers.flatMap((m) => m.skills))).sort()],
+    [publicMembers],
+  );
+
+  const crossBorderMatches = useMemo(
+    () => computeCollaboratorMatches(currentUser, publicMembers, 3),
+    [currentUser, publicMembers],
+  );
+
+  const openTableMatch = useMemo(
+    () => pickOpenTableMatch(currentUser, publicMembers),
+    [currentUser, publicMembers],
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return members
+    return publicMembers
       .filter((m) => {
         if (countryFilter !== 'All' && m.country !== countryFilter) return false;
         if (skillFilter !== 'All' && !m.skills.includes(skillFilter)) return false;
         if (availableOnly && !m.availableForTeam) return false;
         if (q) {
-          const hay = `${m.username} ${m.country} ${m.skills.join(' ')} ${m.interests.join(' ')}`.toLowerCase();
+          const hay =
+            `${m.username} ${m.country} ${m.skills.join(' ')} ${m.interests.join(' ')} ${m.languages.join(' ')}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -43,7 +66,7 @@ export const MembersPage: React.FC = () => {
         if (sortBy === 'quests') return b.questsCompleted - a.questsCompleted;
         return b.xp + b.eventsAttended * 50 - (a.xp + a.eventsAttended * 50);
       });
-  }, [members, search, countryFilter, skillFilter, availableOnly, sortBy]);
+  }, [publicMembers, search, countryFilter, skillFilter, availableOnly, sortBy]);
 
   const handleInvite = (username: string) => {
     if (!invitedNames.includes(username)) {
@@ -52,33 +75,128 @@ export const MembersPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10 space-y-6">
       {/* Header Banner */}
-      <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6 mb-6">
+      <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
         <div>
           <h1 className="font-display font-black uppercase text-4xl sm:text-5xl text-[#162447] tracking-tight">
             MEMBER DIRECTORY
           </h1>
           <p className="text-base sm:text-lg font-medium text-[#475569] mt-1">
-            Find your people.
+            Find your people across borders.
           </p>
           <p className="text-xs font-bold text-[#64748B] mt-2">
-            Showing {filtered.length} of {members.length} featured guild members across{' '}
-            {countries.length - 1} countries
+            Showing {filtered.length} public profiles across {countries.length - 1} countries
           </p>
         </div>
         <DirectoryTreeArt className="w-40 h-32 sm:w-48 sm:h-36 shrink-0" />
       </div>
 
+      {/* Cross-Border Collaboration Engine + The Open Table */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-8 guild-card p-5 bg-[#EFF6FF] border-[#BFDBFE]">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <Globe2 className="w-5 h-5 text-[#185ADB]" />
+              <h2 className="font-display font-black text-lg text-[#162447]">
+                Cross-Border Collaborator Matches
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMatching((v) => !v)}
+              className="text-xs font-extrabold text-[#185ADB] hover:underline cursor-pointer"
+            >
+              {showMatching ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {showMatching && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {crossBorderMatches.map(({ member, score, reasons }) => (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => setSelectedMember(member)}
+                  className="text-left p-3.5 rounded-2xl bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] transition-colors cursor-pointer flex flex-col justify-between"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <MemberAvatar avatarId={member.avatarId} size="sm" />
+                    <div className="min-w-0">
+                      <div className="font-display font-extrabold text-sm text-[#162447] truncate">
+                        {member.username}
+                      </div>
+                      <div className="text-[11px] font-bold text-[#64748B]">
+                        {member.flag} {member.country}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-2.5 space-y-1">
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-extrabold">
+                      {score}% Match
+                    </span>
+                    <div className="text-[11px] text-[#475569] line-clamp-2">
+                      {reasons.slice(0, 2).join(' · ')}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* The Open Table (Weekly 1:1 Chat Matchmaking) */}
+        <div className="lg:col-span-4 guild-brutal-card p-5 bg-[#FFFDF8] flex flex-col justify-between">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFD43B] border border-[#162447] text-[11px] font-extrabold text-[#162447] mb-2">
+              <Coffee className="w-3.5 h-3.5" /> THE OPEN TABLE
+            </div>
+            <h3 className="font-display font-black text-lg text-[#162447]">
+              Weekly 1:1 Global Pairing
+            </h3>
+            {currentUser?.openTableOptedIn && openTableMatch ? (
+              <div className="mt-2.5 p-3 rounded-2xl bg-[#FDF6E9] border border-[#E8DEC8] space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <MemberAvatar avatarId={openTableMatch.partnerAvatarId} size="sm" />
+                  <div className="text-xs">
+                    <div className="font-extrabold text-[#162447]">
+                      Paired with {openTableMatch.partnerUsername} {openTableMatch.partnerFlag}
+                    </div>
+                    <div className="text-[#64748B]">{openTableMatch.weekLabel}</div>
+                  </div>
+                </div>
+                <p className="text-[11px] text-[#475569]">{openTableMatch.prompt}</p>
+              </div>
+            ) : (
+              <p className="text-xs text-[#475569] mt-1">
+                Opt in to get paired once a week for a friendly 15-minute chat with a guild member from another country.
+              </p>
+            )}
+          </div>
+          {currentUser && (
+            <button
+              type="button"
+              onClick={() => updateProfile({ openTableOptedIn: !currentUser.openTableOptedIn })}
+              className={`mt-3 w-full guild-pill-btn py-2 text-xs border-2 ${
+                currentUser.openTableOptedIn
+                  ? 'bg-[#DCFCE7] text-[#15803D] border-[#22C55E]'
+                  : 'bg-[#185ADB] text-white border-[#162447]'
+              }`}
+            >
+              {currentUser.openTableOptedIn ? 'Opted In ✓ (Pause)' : 'Join This Week’s Open Table'}
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Search & Filters */}
-      <div className="guild-card p-4 sm:p-5 bg-white mb-7 space-y-3">
+      <div className="guild-card p-4 sm:p-5 bg-white space-y-3">
         <div className="relative">
           <Search className="w-4 h-4 text-[#64748B] absolute left-4 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, country, skills..."
+            placeholder="Search by name, country, skills, interests, or language..."
             className="w-full pl-11 pr-4 py-3 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-medium bg-[#FFFDF8]"
           />
         </div>
@@ -133,7 +251,7 @@ export const MembersPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 3-Column Member Cards Grid matching the picture */}
+      {/* 3-Column Member Cards Grid */}
       {filtered.length === 0 ? (
         <div className="guild-card p-10 text-center bg-white">
           <p className="font-display font-bold text-lg text-[#162447]">
@@ -192,10 +310,12 @@ export const MembersPage: React.FC = () => {
         </div>
       )}
 
-      {/* Member Profile Modal */}
+      {/* Guild Passport Modal */}
       <Modal
         open={Boolean(selectedMember)}
         onClose={() => setSelectedMember(null)}
+        title="Guild Passport"
+        subtitle={selectedMember ? `Verified Contribution Portfolio · Member since ${selectedMember.joinedDate}` : ''}
         maxWidth="max-w-lg"
       >
         {selectedMember && (
@@ -209,6 +329,9 @@ export const MembersPage: React.FC = () => {
                 {selectedMember.flag} {selectedMember.country} · {selectedMember.rank} (Level{' '}
                 {selectedMember.level})
               </p>
+              <p className="text-xs font-semibold text-[#64748B] mt-1">
+                Languages: {selectedMember.languages.join(', ')}
+              </p>
             </div>
 
             <p className="text-sm text-[#334155] bg-[#FDF6E9] p-4 rounded-2xl border border-[#E8DEC8]">
@@ -220,7 +343,7 @@ export const MembersPage: React.FC = () => {
                 <div className="font-display font-black text-lg text-[#185ADB]">
                   {selectedMember.xp.toLocaleString()}
                 </div>
-                <div className="text-[11px] font-bold text-[#64748B]">XP</div>
+                <div className="text-[11px] font-bold text-[#64748B]">Verified XP</div>
               </div>
               <div className="p-3 rounded-2xl bg-[#ECFDF5]">
                 <div className="font-display font-black text-lg text-[#10B981]">
@@ -237,7 +360,7 @@ export const MembersPage: React.FC = () => {
             </div>
 
             <div className="text-left space-y-2">
-              <div className="text-xs font-extrabold uppercase text-[#64748B]">Skills & Interests</div>
+              <div className="text-xs font-extrabold uppercase text-[#64748B]">Skills &amp; Interests</div>
               <div className="flex flex-wrap gap-1.5">
                 {[...selectedMember.skills, ...selectedMember.interests].map((tag) => (
                   <span
@@ -252,7 +375,7 @@ export const MembersPage: React.FC = () => {
 
             <div className="text-left space-y-2">
               <div className="text-xs font-extrabold uppercase text-[#64748B] flex items-center gap-1">
-                <Award className="w-3.5 h-3.5 text-[#F59E0B]" /> Badges Earned
+                <Award className="w-3.5 h-3.5 text-[#F59E0B]" /> Unlocked Milestones
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {selectedMember.badges.map((b) => (

@@ -1,5 +1,13 @@
 export type QuestCategory = 'Creative' | 'Technical' | 'Social' | 'Knowledge' | 'Community';
 
+export type QuestLifecycleStatus =
+  | 'Open'
+  | 'Joined'
+  | 'In Progress'
+  | 'Submitted'
+  | 'Reviewed'
+  | 'Completed';
+
 export interface Quest {
   id: string;
   title: string;
@@ -9,6 +17,8 @@ export interface Quest {
   category: QuestCategory;
   xp: number;
   joinedCount: number;
+  maxSlots?: number;
+  deadlineIso?: string;
   durationLabel: string;
   featuredColor?: 'blue' | 'mint' | 'orange';
   iconType: 'palette' | 'code' | 'handshake' | 'book' | 'globe' | 'gamepad';
@@ -17,10 +27,15 @@ export interface Quest {
 }
 
 export interface QuestSubmission {
+  id: string;
   questId: string;
+  memberUsername: string;
   submittedAt: string;
   notes: string;
   link?: string;
+  status: 'Pending' | 'Approved' | 'Changes Requested';
+  reviewFeedback?: string;
+  reviewedBy?: string;
 }
 
 export type ProjectStatus = 'Open' | 'In Progress' | 'Completed';
@@ -30,6 +45,30 @@ export interface ProjectTask {
   title: string;
   status: 'todo' | 'doing' | 'done';
   assignee: string;
+}
+
+export interface ProjectMilestone {
+  id: string;
+  title: string;
+  dueDate: string;
+  done: boolean;
+}
+
+export interface ProjectApplication {
+  id: string;
+  applicant: string;
+  flag: string;
+  avatarId: string;
+  role: string;
+  pitch: string;
+  status: 'Pending' | 'Accepted' | 'Declined';
+}
+
+export interface ProjectUpdate {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: string;
 }
 
 export interface ProjectComment {
@@ -49,11 +88,16 @@ export interface GuildProject {
   domain: 'Web' | 'Mobile' | 'Game' | 'AI' | 'Design' | 'Community';
   status: ProjectStatus;
   image: string;
+  githubUrl?: string;
+  demoUrl?: string;
   memberCount: number;
   teamMembers: { name: string; role: string; country: string; flag: string; avatarId: string }[];
   lookingFor: string[];
   tags: string[];
   tasks: ProjectTask[];
+  milestones: ProjectMilestone[];
+  applications: ProjectApplication[];
+  updates: ProjectUpdate[];
   comments: ProjectComment[];
   crossBorder?: boolean;
 }
@@ -63,6 +107,7 @@ export interface GuildEvent {
   title: string;
   description: string;
   isoStart: string;
+  ianaTimezone: string;
   durationMinutes: number;
   isAllDay?: boolean;
   format: 'Online' | 'Global Stream' | 'Regional + Online';
@@ -70,9 +115,13 @@ export interface GuildEvent {
   host: string;
   hostCountry: string;
   attendeeCount: number;
+  capacity: number;
+  waitlistCount: number;
   ctaLabel: 'Join' | 'Register';
   isPast?: boolean;
 }
+
+export type EventRsvpStatus = 'Confirmed' | 'Waitlisted';
 
 export interface GuildMember {
   id: string;
@@ -82,6 +131,7 @@ export interface GuildMember {
   flag: string;
   skills: string[];
   interests: string[];
+  languages: string[];
   xp: number;
   questsCompleted: number;
   eventsAttended: number;
@@ -91,6 +141,8 @@ export interface GuildMember {
   avatarId: string;
   bio: string;
   availableForTeam: boolean;
+  isPublic: boolean;
+  openTableOptedIn: boolean;
   joinedDate: string;
   badges: string[];
 }
@@ -143,6 +195,9 @@ export interface GuildPost {
   content: string;
   likes: number;
   likedByMe?: boolean;
+  pinned?: boolean;
+  reactions: Record<string, number>;
+  myReactions: string[];
   replies: GuildReply[];
   tag?: string;
 }
@@ -171,6 +226,33 @@ export interface GuildNotification {
   type: 'quest' | 'rank' | 'project' | 'event' | 'welcome';
 }
 
+export interface XpTransaction {
+  id: string;
+  amount: number;
+  sourceType: 'quest' | 'achievement' | 'welcome' | 'event' | 'project';
+  description: string;
+  createdAt: string;
+}
+
+export interface ModerationReport {
+  id: string;
+  targetType: 'post' | 'comment' | 'project' | 'member';
+  targetId: string;
+  targetLabel: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface OpenTableMatch {
+  partnerUsername: string;
+  partnerCountry: string;
+  partnerFlag: string;
+  partnerAvatarId: string;
+  sharedInterests: string[];
+  prompt: string;
+  weekLabel: string;
+}
+
 export interface UserProfile {
   id: string;
   username: string;
@@ -181,9 +263,12 @@ export interface UserProfile {
   avatarId: string;
   interests: string[];
   skills: string[];
+  languages: string[];
   bio: string;
   xp: number;
   level: number;
   joinedDate: string;
   availableForTeam: boolean;
+  isPublic: boolean;
+  openTableOptedIn: boolean;
 }

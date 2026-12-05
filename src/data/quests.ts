@@ -11,10 +11,15 @@ export const INITIAL_QUESTS: Quest[] = [
     category: 'Creative',
     xp: 500,
     joinedCount: 5200,
+    maxSlots: 5500,
+    deadlineIso: '2026-12-22T23:59:00Z',
     durationLabel: '48 Hours',
     featuredColor: 'blue',
     iconType: 'palette',
-    deliverables: ['1–3 visual frames or live prototype link', 'Short 3-sentence design note on what inspired it'],
+    deliverables: [
+      '1–3 visual frames or live prototype link',
+      'Short 3-sentence design note on what inspired it',
+    ],
   },
   {
     id: 'quest-web-tool',
@@ -26,10 +31,15 @@ export const INITIAL_QUESTS: Quest[] = [
     category: 'Technical',
     xp: 450,
     joinedCount: 3800,
+    maxSlots: 4000,
+    deadlineIso: '2026-12-28T23:59:00Z',
     durationLabel: '7 Days',
     featuredColor: 'mint',
     iconType: 'code',
-    deliverables: ['Working repository or live demo link', 'Brief README explaining how another member can use it'],
+    deliverables: [
+      'Working repository or live demo link',
+      'Brief README explaining how another member can use it',
+    ],
   },
   {
     id: 'quest-welcome-5',
@@ -44,7 +54,10 @@ export const INITIAL_QUESTS: Quest[] = [
     durationLabel: 'Ongoing',
     featuredColor: 'orange',
     iconType: 'handshake',
-    deliverables: ['Reply warmly to 5 newcomer intros in Guild Hall', 'Share one helpful resource or quest suggestion'],
+    deliverables: [
+      'Reply warmly to 5 newcomer intros in Guild Hall',
+      'Share one helpful resource or quest suggestion',
+    ],
   },
   {
     id: 'quest-teach-new',
@@ -57,7 +70,10 @@ export const INITIAL_QUESTS: Quest[] = [
     joinedCount: 980,
     durationLabel: 'Flexible',
     iconType: 'book',
-    deliverables: ['Written guide, visual cheat-sheet, or short video link', 'One practical takeaway exercise for learners'],
+    deliverables: [
+      'Written guide, visual cheat-sheet, or short video link',
+      'One practical takeaway exercise for learners',
+    ],
   },
   {
     id: 'quest-cross-border',
@@ -68,9 +84,14 @@ export const INITIAL_QUESTS: Quest[] = [
     category: 'Community',
     xp: 600,
     joinedCount: 1420,
+    maxSlots: 1500,
+    deadlineIso: '2026-12-31T23:59:00Z',
     durationLabel: '14 Days',
     iconType: 'globe',
-    deliverables: ['Co-authored output credited to both members', '1 reflection note on collaborating across timezones'],
+    deliverables: [
+      'Co-authored output credited to both members',
+      '1 reflection note on collaborating across timezones',
+    ],
   },
   {
     id: 'quest-playtest-sprint',
@@ -81,8 +102,12 @@ export const INITIAL_QUESTS: Quest[] = [
     category: 'Community',
     xp: 280,
     joinedCount: 740,
+    maxSlots: 741, // Almost full — great to demonstrate atomic last-slot protection!
     durationLabel: 'Flexible',
     iconType: 'gamepad',
-    deliverables: ['Feedback comments on 3 different guild projects', 'Highlight 1 bug or UX polish suggestion'],
+    deliverables: [
+      'Feedback comments on 3 different guild projects',
+      'Highlight 1 bug or UX polish suggestion',
+    ],
   },
 ];

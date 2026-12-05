@@ -2,9 +2,12 @@ import React, { useState } from 'react';
 import {
   Activity,
   BarChart3,
+  ChevronDown,
+  Flag,
   Heart,
   Megaphone,
   MessageSquare,
+  Pin,
   Send,
   Sparkles,
   Star,
@@ -13,6 +16,7 @@ import {
 import { useGuild } from '../context/GuildContext';
 import { GuildHallTab, GuildPost } from '../types/guild';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
+import { Modal } from '../components/ui/Modal';
 
 const TABS: { id: GuildHallTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'Announcements', label: 'Announcements', icon: Megaphone },
@@ -21,6 +25,9 @@ const TABS: { id: GuildHallTab; label: string; icon: React.FC<{ className?: stri
   { id: 'Activity', label: 'Activity', icon: Activity },
   { id: 'Polls', label: 'Polls', icon: BarChart3 },
 ];
+
+const REACTION_EMOJIS = ['🔥', '🎉', '👏', '💡'];
+const PAGE_SIZE = 3;
 
 export const GuildHallPage: React.FC = () => {
   const {
@@ -31,19 +38,24 @@ export const GuildHallPage: React.FC = () => {
     votedPollOptionId,
     createPost,
     toggleLikePost,
+    toggleReaction,
     addPostReply,
     votePoll,
+    submitReport,
   } = useGuild();
 
   const [activeTab, setActiveTab] = useState<GuildHallTab>('Announcements');
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
   const [composerText, setComposerText] = useState('');
   const [selectedPollOption, setSelectedPollOption] = useState<string>(
     votedPollOptionId || pollOptions[0]?.id || '',
   );
   const [openReplyPostId, setOpenReplyPostId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [reportTarget, setReportTarget] = useState<GuildPost | null>(null);
+  const [reportReason, setReportReason] = useState('');
 
-  const visiblePosts =
+  const filteredPosts =
     activeTab === 'Announcements'
       ? posts.filter((p) => p.tab === 'Announcements')
       : activeTab === 'Discussions'
@@ -52,8 +64,16 @@ export const GuildHallPage: React.FC = () => {
           ? posts.filter((p) => p.tab === 'Introductions')
           : posts;
 
+  const paginatedPosts = filteredPosts.slice(0, visibleLimit);
+  const hasMorePosts = filteredPosts.length > visibleLimit;
+
   const composerTargetTab: GuildPost['tab'] =
     activeTab === 'Discussions' || activeTab === 'Introductions' ? activeTab : 'Announcements';
+
+  const handleTabChange = (tab: GuildHallTab) => {
+    setActiveTab(tab);
+    setVisibleLimit(PAGE_SIZE);
+  };
 
   const handleCreatePost = (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +87,14 @@ export const GuildHallPage: React.FC = () => {
     if (!draft?.trim()) return;
     addPostReply(postId, draft);
     setReplyDrafts((prev) => ({ ...prev, [postId]: '' }));
+  };
+
+  const handleReportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportTarget || !reportReason.trim()) return;
+    submitReport('post', reportTarget.id, `Post by ${reportTarget.author}`, reportReason);
+    setReportTarget(null);
+    setReportReason('');
   };
 
   const totalVotes = pollOptions.reduce((sum, o) => sum + o.votes, 0);
@@ -90,7 +118,7 @@ export const GuildHallPage: React.FC = () => {
             <h1 className="font-display font-black uppercase text-4xl sm:text-5xl text-[#162447] tracking-tight">
               GUILD HALL
             </h1>
-            <p className="text-base font-medium text-[#475569] mt-1.5">
+            <p className="text-base font-medium text-[#475569] mt-1">
               The heart of our community.
             </p>
           </div>
@@ -114,7 +142,7 @@ export const GuildHallPage: React.FC = () => {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleTabChange(tab.id)}
               className={`guild-pill-btn px-4 py-2.5 text-sm border-2 transition-all ${
                 isActive
                   ? 'bg-[#185ADB] text-white border-[#162447] shadow-[0_3px_0_0_#162447]'
@@ -130,7 +158,6 @@ export const GuildHallPage: React.FC = () => {
 
       {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Feed Column */}
         <div className="lg:col-span-8 space-y-4">
           {/* Pinned Announcement Card */}
           <div className="rounded-3xl bg-[#FFFBEB] border-2 border-[#F59E0B] p-5 sm:p-6 shadow-[0_4px_0_0_#FDE68A]">
@@ -150,11 +177,10 @@ export const GuildHallPage: React.FC = () => {
             </p>
             <div className="mt-3 flex items-center justify-between text-xs font-bold text-[#64748B]">
               <span>— Guild Council</span>
-              <span>Nov 28</span>
+              <span>Nov 28 · Pinned</span>
             </div>
           </div>
 
-          {/* Activity Tab Full View */}
           {activeTab === 'Activity' ? (
             <div className="guild-card p-6 bg-white space-y-3">
               <h3 className="font-display font-black text-xl text-[#162447]">
@@ -222,9 +248,9 @@ export const GuildHallPage: React.FC = () => {
             </div>
           ) : (
             <>
-              {/* Feed Posts */}
+              {/* Feed Posts with Cursor-style Load More */}
               <div className="space-y-3.5">
-                {visiblePosts.map((post) => {
+                {paginatedPosts.map((post) => {
                   const replyOpen = openReplyPostId === post.id;
                   return (
                     <article key={post.id} className="guild-card p-5 bg-white">
@@ -241,18 +267,35 @@ export const GuildHallPage: React.FC = () => {
                               </span>
                               <span className="text-xs text-[#94A3B8]">· {post.timeAgo}</span>
                             </div>
-                            {post.tag && (
-                              <span className="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[11px] font-bold">
-                                {post.tag}
-                              </span>
-                            )}
+                            <div className="flex items-center gap-1.5">
+                              {post.pinned && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] text-[#B45309] text-[11px] font-bold inline-flex items-center gap-1">
+                                  <Pin className="w-3 h-3" /> Pinned
+                                </span>
+                              )}
+                              {post.tag && (
+                                <span className="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[11px] font-bold">
+                                  {post.tag}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setReportTarget(post)}
+                                className="p-1 rounded-full text-[#94A3B8] hover:text-[#E11D48] transition-colors cursor-pointer"
+                                title="Report post"
+                                aria-label="Report post"
+                              >
+                                <Flag className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
 
                           <p className="text-sm sm:text-[15px] text-[#1E293B] mt-1.5 leading-relaxed">
                             {post.content}
                           </p>
 
-                          <div className="mt-3 flex items-center gap-4">
+                          {/* Likes, Emoji Reactions & Replies */}
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               onClick={() => toggleLikePost(post.id)}
@@ -266,10 +309,30 @@ export const GuildHallPage: React.FC = () => {
                               {post.likes}
                             </button>
 
+                            {REACTION_EMOJIS.map((emoji) => {
+                              const count = post.reactions[emoji] ?? 0;
+                              const active = post.myReactions.includes(emoji);
+                              return (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={() => toggleReaction(post.id, emoji)}
+                                  className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                                    active
+                                      ? 'bg-[#EFF6FF] border-[#185ADB] text-[#185ADB]'
+                                      : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#185ADB]'
+                                  }`}
+                                >
+                                  <span>{emoji}</span>
+                                  {count > 0 && <span>{count}</span>}
+                                </button>
+                              );
+                            })}
+
                             <button
                               type="button"
                               onClick={() => setOpenReplyPostId(replyOpen ? null : post.id)}
-                              className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] hover:border-[#185ADB] hover:text-[#185ADB] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] hover:border-[#185ADB] hover:text-[#185ADB] transition-colors cursor-pointer ml-auto"
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
                               {post.replies.length} {post.replies.length === 1 ? 'reply' : 'replies'}
@@ -321,6 +384,18 @@ export const GuildHallPage: React.FC = () => {
                 })}
               </div>
 
+              {hasMorePosts && (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}
+                    className="guild-pill-btn bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] px-5 py-2 text-xs font-extrabold text-[#162447]"
+                  >
+                    <ChevronDown className="w-4 h-4" /> Load more ({filteredPosts.length - visibleLimit} remaining)
+                  </button>
+                </div>
+              )}
+
               {/* Post Composer */}
               <form onSubmit={handleCreatePost} className="guild-card p-3.5 bg-white flex items-center gap-3">
                 <MemberAvatar avatarId={currentUser?.avatarId || 'pranav'} size="sm" />
@@ -344,7 +419,6 @@ export const GuildHallPage: React.FC = () => {
 
         {/* Right Sidebar: Live Activity + Guild Poll */}
         <aside className="lg:col-span-4 space-y-5">
-          {/* Live Activity */}
           <div className="guild-card p-5 bg-white">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display font-black text-lg text-[#162447]">Live Activity</h3>
@@ -367,7 +441,6 @@ export const GuildHallPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Guild Poll Widget */}
           <div className="guild-card p-5 bg-white">
             <h3 className="font-display font-black text-lg text-[#162447]">Guild Poll</h3>
             <p className="text-sm font-bold text-[#334155] mt-1 mb-3.5">Next event theme?</p>
@@ -381,9 +454,7 @@ export const GuildHallPage: React.FC = () => {
                   <label
                     key={opt.id}
                     className={`block p-2.5 rounded-xl border-2 cursor-pointer transition-colors ${
-                      isSelected
-                        ? 'border-[#185ADB] bg-[#EFF6FF]'
-                        : 'border-[#E2E8F0] hover:border-[#94A3B8]'
+                      isSelected ? 'border-[#185ADB] bg-[#EFF6FF]' : 'border-[#E2E8F0] hover:border-[#94A3B8]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-sm font-semibold text-[#162447]">
@@ -397,9 +468,7 @@ export const GuildHallPage: React.FC = () => {
                         />
                         <span>{opt.label}</span>
                       </div>
-                      {showResults && (
-                        <span className="text-xs font-extrabold text-[#185ADB]">{pct}%</span>
-                      )}
+                      {showResults && <span className="text-xs font-extrabold text-[#185ADB]">{pct}%</span>}
                     </div>
                     {showResults && (
                       <div className="w-full h-1.5 rounded-full bg-[#DCE4F0] mt-2 overflow-hidden">
@@ -423,6 +492,41 @@ export const GuildHallPage: React.FC = () => {
           </div>
         </aside>
       </div>
+
+      {/* Moderation Report Modal */}
+      <Modal
+        open={Boolean(reportTarget)}
+        onClose={() => setReportTarget(null)}
+        title="Report Content"
+        subtitle={reportTarget ? `Flagging post by ${reportTarget.author}` : ''}
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleReportSubmit} className="space-y-4">
+          <textarea
+            rows={3}
+            required
+            value={reportReason}
+            onChange={(e) => setReportReason(e.target.value)}
+            placeholder="Describe why this should be reviewed by Guild moderators..."
+            className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setReportTarget(null)}
+              className="guild-pill-btn bg-white border-2 border-[#DCE4F0] px-4 py-2 text-xs text-[#475569]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="guild-pill-btn bg-[#E11D48] text-white px-5 py-2 text-xs border-2 border-[#162447]"
+            >
+              Submit Report
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

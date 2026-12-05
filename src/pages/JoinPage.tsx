@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, AtSign, Globe2, Mail, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, AtSign, Globe2, Lock, Mail, Shield, Sparkles } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
 import { COUNTRIES_LIST } from '../data/members';
 import { JoinGlobeArt, MemberAvatar } from '../components/illustrations/GuildArtwork';
@@ -18,18 +18,24 @@ const INTEREST_PRESETS = [
 ];
 
 export const JoinPage: React.FC = () => {
-  const { joinGuild, loginDemoUser } = useGuild();
+  const { joinGuild, loginDemoUser, supabaseConnected } = useGuild();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
+  const [step, setStep] = useState<1 | 2>(1);
+
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [selectedCountry, setSelectedCountry] = useState(COUNTRIES_LIST[0].name);
   const [selectedAvatar, setSelectedAvatar] = useState(AVATAR_CHOICES[0]);
   const [interestsInput, setInterestsInput] = useState('');
+  const [languagesInput, setLanguagesInput] = useState('English');
   const [selectedTags, setSelectedTags] = useState<string[]>(['Web Dev', 'Design']);
+  const [isPublic, setIsPublic] = useState(true);
 
   const [loginHandle, setLoginHandle] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -37,7 +43,12 @@ export const JoinPage: React.FC = () => {
     );
   };
 
-  const handleCreateAccount = (e: React.FormEvent) => {
+  const handleStep1Continue = (e: React.FormEvent) => {
+    e.preventDefault();
+    setStep(2);
+  };
+
+  const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     const countryObj =
       COUNTRIES_LIST.find((c) => c.name === selectedCountry) || COUNTRIES_LIST[0];
@@ -46,29 +57,36 @@ export const JoinPage: React.FC = () => {
       .map((s) => s.trim())
       .filter(Boolean);
     const combined = Array.from(new Set([...selectedTags, ...customTags]));
+    const langs = languagesInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
-    joinGuild({
+    await joinGuild({
       username: username.trim() || 'NewExplorer',
       email: email.trim(),
+      password: password.trim() || undefined,
       country: countryObj.name,
       flag: countryObj.flag,
       avatarId: selectedAvatar,
       interests: combined,
       skills: combined.slice(0, 3),
+      languages: langs.length ? langs : ['English'],
+      isPublic,
     });
 
     navigate('/my-base');
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    loginDemoUser(loginHandle);
+    await loginDemoUser(loginHandle, loginPassword || undefined);
     navigate('/my-base');
   };
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
-      {/* Header Banner matching the picture */}
+      {/* Header Banner */}
       <div className="rounded-3xl bg-[#FFFDF8] border-2 border-[#DCE4F0] p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 mb-7">
         <div>
           <h1 className="font-display font-black uppercase text-4xl sm:text-5xl text-[#162447] tracking-tight">
@@ -86,130 +104,192 @@ export const JoinPage: React.FC = () => {
       {/* Centered Account Card */}
       <div className="guild-card p-6 sm:p-8 bg-white max-w-xl mx-auto">
         {mode === 'signup' ? (
-          <form onSubmit={handleCreateAccount} className="space-y-4">
-            {/* Avatar Picker */}
-            <div>
-              <label className="block text-xs font-extrabold uppercase text-[#64748B] mb-2">
-                Choose your explorer avatar
-              </label>
-              <div className="flex flex-wrap items-center gap-3">
-                {AVATAR_CHOICES.map((av) => (
-                  <button
-                    key={av}
-                    type="button"
-                    onClick={() => setSelectedAvatar(av)}
-                    className={`p-1 rounded-full transition-all cursor-pointer ${
-                      selectedAvatar === av
-                        ? 'ring-3 ring-[#185ADB] scale-105'
-                        : 'opacity-75 hover:opacity-100'
-                    }`}
-                    aria-label={`Select avatar ${av}`}
-                  >
-                    <MemberAvatar avatarId={av} size="md" />
-                  </button>
-                ))}
+          step === 1 ? (
+            <form onSubmit={handleStep1Continue} className="space-y-4">
+              <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#64748B]">
+                <span>Step 1 of 2 · Essential Identity</span>
+                <span className="text-[#185ADB]">Quick Start</span>
               </div>
-            </div>
 
-            {/* Username */}
-            <div className="relative">
-              <AtSign className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Choose a username"
-                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
-              />
-            </div>
-
-            {/* Email */}
-            <div className="relative">
-              <Mail className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Your email address"
-                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
-              />
-            </div>
-
-            {/* Country */}
-            <div className="relative">
-              <Globe2 className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
-              <select
-                value={selectedCountry}
-                onChange={(e) => setSelectedCountry(e.target.value)}
-                aria-label="Select your country"
-                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
-              >
-                {COUNTRIES_LIST.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.flag} {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Interests */}
-            <div>
-              <div className="relative mb-2.5">
-                <Sparkles className="w-4 h-4 text-[#FF7A1A] absolute left-4 top-1/2 -translate-y-1/2" />
+              <div className="relative">
+                <AtSign className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  value={interestsInput}
-                  onChange={(e) => setInterestsInput(e.target.value)}
-                  placeholder="Your interests (optional, e.g. Shaders, Robotics)"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Choose a username"
                   className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
                 />
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {INTEREST_PRESETS.map((tag) => {
-                  const active = selectedTags.includes(tag);
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => toggleTag(tag)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#185ADB] text-white border-[#162447]'
-                          : 'bg-[#FDF6E9] text-[#475569] border-[#DCE4F0] hover:border-[#185ADB]'
-                      }`}
-                    >
-                      {tag}
-                    </button>
-                  );
-                })}
+
+              <div className="relative">
+                <Mail className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Your email address (kept private)"
+                  className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+                />
               </div>
-            </div>
 
-            <button
-              type="submit"
-              className="w-full mt-2 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
-            >
-              Create Account <ArrowRight className="w-4 h-4" />
-            </button>
+              {supabaseConnected && (
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Create password (min 6 chars for Supabase Auth)"
+                    className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+                  />
+                </div>
+              )}
 
-            <p className="text-center text-xs font-semibold text-[#64748B] pt-2">
-              Already a member?{' '}
+              <div className="relative">
+                <Globe2 className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+                <select
+                  value={selectedCountry}
+                  onChange={(e) => setSelectedCountry(e.target.value)}
+                  aria-label="Select your country"
+                  className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+                >
+                  {COUNTRIES_LIST.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.flag} {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <button
-                type="button"
-                onClick={() => setMode('login')}
-                className="text-[#185ADB] font-extrabold hover:underline cursor-pointer"
+                type="submit"
+                className="w-full mt-2 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
               >
-                Log in
+                Continue <ArrowRight className="w-4 h-4" />
               </button>
-            </p>
-          </form>
+
+              <p className="text-center text-xs font-semibold text-[#64748B] pt-2">
+                Already a member?{' '}
+                <button
+                  type="button"
+                  onClick={() => setMode('login')}
+                  className="text-[#185ADB] font-extrabold hover:underline cursor-pointer"
+                >
+                  Log in
+                </button>
+              </p>
+            </form>
+          ) : (
+            <form onSubmit={handleCreateAccount} className="space-y-4">
+              <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#64748B]">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="inline-flex items-center gap-1 text-[#185ADB] hover:underline cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back
+                </button>
+                <span>Step 2 of 2 · Customize (Optional)</span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold uppercase text-[#64748B] mb-2">
+                  Choose your explorer avatar
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  {AVATAR_CHOICES.map((av) => (
+                    <button
+                      key={av}
+                      type="button"
+                      onClick={() => setSelectedAvatar(av)}
+                      className={`p-1 rounded-full transition-all cursor-pointer ${
+                        selectedAvatar === av
+                          ? 'ring-3 ring-[#185ADB] scale-105'
+                          : 'opacity-75 hover:opacity-100'
+                      }`}
+                      aria-label={`Select avatar ${av}`}
+                    >
+                      <MemberAvatar avatarId={av} size="md" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="relative mb-2.5">
+                  <Sparkles className="w-4 h-4 text-[#FF7A1A] absolute left-4 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={interestsInput}
+                    onChange={(e) => setInterestsInput(e.target.value)}
+                    placeholder="Custom interests or skills (optional)"
+                    className="w-full pl-11 pr-4 py-3 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {INTEREST_PRESETS.map((tag) => {
+                    const active = selectedTags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleTag(tag)}
+                        className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#185ADB] text-white border-[#162447]'
+                            : 'bg-[#FDF6E9] text-[#475569] border-[#DCE4F0] hover:border-[#185ADB]'
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#64748B] mb-1">
+                  Languages spoken (for cross-border matching)
+                </label>
+                <input
+                  type="text"
+                  value={languagesInput}
+                  onChange={(e) => setLanguagesInput(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-2xl border-2 border-[#DCE4F0] text-sm font-semibold bg-[#FFFDF8]"
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#FDF6E9] border border-[#E8DEC8] text-xs font-semibold text-[#334155] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isPublic}
+                  onChange={(e) => setIsPublic(e.target.checked)}
+                  className="accent-[#185ADB] mt-0.5"
+                />
+                <span>
+                  <Shield className="w-3.5 h-3.5 inline mr-1 text-[#185ADB]" />
+                  List my profile in the public Member Directory (your email is never shown publicly)
+                </span>
+              </label>
+
+              <button
+                type="submit"
+                className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3.5 text-base border-2 border-[#162447] shadow-[0_4px_0_0_#162447]"
+              >
+                Create Account &amp; Enter Base <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          )
         ) : (
           <form onSubmit={handleLogin} className="space-y-4">
             <p className="text-sm text-[#475569]">
               Enter a member username (e.g. <strong>LunaRaven</strong>, <strong>Zenith</strong>,{' '}
-              <strong>SakuraDev</strong>) or leave blank to sign in as <strong>PranavHarshith</strong>.
+              <strong>SakuraDev</strong>), email, or leave blank to sign in as{' '}
+              <strong>PranavHarshith</strong>.
             </p>
             <div className="relative">
               <AtSign className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
@@ -217,10 +297,23 @@ export const JoinPage: React.FC = () => {
                 type="text"
                 value={loginHandle}
                 onChange={(e) => setLoginHandle(e.target.value)}
-                placeholder="Username (e.g. LunaRaven)"
+                placeholder="Username or email"
                 className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
               />
             </div>
+
+            {supabaseConnected && (
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Password (if using Supabase email auth)"
+                  className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+                />
+              </div>
+            )}
 
             <button
               type="submit"
@@ -233,7 +326,10 @@ export const JoinPage: React.FC = () => {
               New to Guild Base?{' '}
               <button
                 type="button"
-                onClick={() => setMode('signup')}
+                onClick={() => {
+                  setMode('signup');
+                  setStep(1);
+                }}
                 className="text-[#185ADB] font-extrabold hover:underline cursor-pointer"
               >
                 Create an account

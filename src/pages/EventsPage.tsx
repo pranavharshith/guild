@@ -1,6 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, Clock, Globe2, Plus, Sparkles, Users } from 'lucide-react';
+import {
+  Bell,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Download,
+  Globe2,
+  Hourglass,
+  Plus,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
+import { generateEventIcs } from '../lib/guildUtils';
+import { GuildEvent } from '../types/guild';
 import { EventsCalendarArt } from '../components/illustrations/GuildArtwork';
 
 type EventsTab = 'Upcoming' | 'Past Events' | 'Global Calendar';
@@ -15,7 +28,14 @@ const TIMEZONE_CHOICES = [
 ];
 
 export const EventsPage: React.FC = () => {
-  const { events, registeredEventIds, toggleEventRegistration } = useGuild();
+  const {
+    events,
+    registeredEventIds,
+    eventRsvpStatuses,
+    eventReminders,
+    toggleEventRegistration,
+    toggleEventReminder,
+  } = useGuild();
   const [activeTab, setActiveTab] = useState<EventsTab>('Upcoming');
   const [selectedTz, setSelectedTz] = useState<string>('auto');
 
@@ -49,6 +69,19 @@ export const EventsPage: React.FC = () => {
       timeZoneName: 'short',
       timeZone: activeTimeZone,
     }).format(d);
+  };
+
+  const handleDownloadIcs = (evt: GuildEvent) => {
+    const content = generateEventIcs(evt);
+    const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${evt.id}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const visibleEvents = events.filter((evt) => {
@@ -99,12 +132,15 @@ export const EventsPage: React.FC = () => {
         })}
       </div>
 
-      {/* Events List matching the picture */}
+      {/* Events List */}
       <div className="space-y-4">
         {visibleEvents.map((evt) => {
           const { month, day } = formatDateBadge(evt.isoStart);
           const timeText = formatLocalTime(evt.isoStart, evt.isAllDay);
           const isRegistered = registeredEventIds.includes(evt.id);
+          const rsvpStatus = eventRsvpStatuses[evt.id];
+          const isFull = evt.attendeeCount >= evt.capacity;
+          const hasReminder = eventReminders.includes(evt.id);
 
           return (
             <article
@@ -112,7 +148,6 @@ export const EventsPage: React.FC = () => {
               className="guild-card guild-card-interactive p-5 sm:p-6 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-5"
             >
               <div className="flex items-start sm:items-center gap-4 sm:gap-5">
-                {/* Date Badge */}
                 <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#FFF6EB] border-2 border-[#FED7AA] flex flex-col items-center justify-center shrink-0">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA580C]">
                     {month}
@@ -122,14 +157,14 @@ export const EventsPage: React.FC = () => {
                   </span>
                 </div>
 
-                {/* Event Details */}
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-display font-black text-xl text-[#162447]">
-                      {evt.title}
-                    </h2>
+                    <h2 className="font-display font-black text-xl text-[#162447]">{evt.title}</h2>
                     <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#185ADB] text-[11px] font-extrabold">
                       {evt.category}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B] text-[10px] font-bold">
+                      Host TZ: {evt.ianaTimezone}
                     </span>
                   </div>
                   <p className="text-sm text-[#475569] mt-1">{evt.description}</p>
@@ -142,14 +177,41 @@ export const EventsPage: React.FC = () => {
                       <Globe2 className="w-3.5 h-3.5" /> {evt.format}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5" /> {evt.attendeeCount} going
+                      <Users className="w-3.5 h-3.5" /> {evt.attendeeCount}/{evt.capacity}
+                      {evt.waitlistCount > 0 && ` (+${evt.waitlistCount} waitlisted)`}
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Action CTA */}
-              <div className="shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {!evt.isPast && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadIcs(evt)}
+                      className="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#DCE4F0] hover:border-[#185ADB] flex items-center justify-center text-[#162447] cursor-pointer"
+                      title="Export .ics Calendar Invite"
+                      aria-label="Download .ics calendar invite"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleEventReminder(evt.id)}
+                      className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                        hasReminder
+                          ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#D97706]'
+                          : 'bg-[#F8FAFC] border-[#DCE4F0] text-[#64748B] hover:border-[#185ADB]'
+                      }`}
+                      title={hasReminder ? 'Reminder enabled' : 'Set reminder'}
+                      aria-label="Toggle event reminder"
+                    >
+                      <Bell className={`w-4 h-4 ${hasReminder ? 'fill-current' : ''}`} />
+                    </button>
+                  </>
+                )}
+
                 {evt.isPast ? (
                   <span className="guild-pill-btn bg-[#F1F5F9] text-[#64748B] px-5 py-2.5 text-sm border border-[#CBD5E1]">
                     Archived
@@ -159,15 +221,25 @@ export const EventsPage: React.FC = () => {
                     type="button"
                     onClick={() => toggleEventRegistration(evt.id)}
                     className={`guild-pill-btn px-6 py-2.5 text-sm border-2 transition-all ${
-                      isRegistered
-                        ? 'bg-[#DCFCE7] text-[#15803D] border-[#22C55E]'
-                        : 'bg-[#185ADB] hover:bg-[#0F43B0] text-white border-[#162447] shadow-[0_3px_0_0_#162447]'
+                      rsvpStatus === 'Waitlisted'
+                        ? 'bg-[#FEF3C7] text-[#B45309] border-[#F59E0B]'
+                        : isRegistered
+                          ? 'bg-[#DCFCE7] text-[#15803D] border-[#22C55E]'
+                          : isFull
+                            ? 'bg-[#FF7A1A] hover:bg-[#E86100] text-white border-[#162447] shadow-[0_3px_0_0_#162447]'
+                            : 'bg-[#185ADB] hover:bg-[#0F43B0] text-white border-[#162447] shadow-[0_3px_0_0_#162447]'
                     }`}
                   >
-                    {isRegistered ? (
+                    {rsvpStatus === 'Waitlisted' ? (
+                      <>
+                        <Hourglass className="w-4 h-4" /> Waitlisted
+                      </>
+                    ) : isRegistered ? (
                       <>
                         <CheckCircle2 className="w-4 h-4" /> Registered
                       </>
+                    ) : isFull ? (
+                      'Join Waitlist'
                     ) : (
                       evt.ctaLabel
                     )}
@@ -179,14 +251,14 @@ export const EventsPage: React.FC = () => {
         })}
       </div>
 
-      {/* Bottom Timezone Banner matching the picture */}
+      {/* Bottom Timezone Banner */}
       <div className="mt-6 rounded-2xl bg-[#EEF5FF] border-2 border-[#CFE0F7] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-full bg-[#38BDF8] border-2 border-[#162447] flex items-center justify-center text-white shrink-0">
             <Globe2 className="w-4 h-4 text-[#162447]" />
           </div>
           <div className="text-xs sm:text-sm font-bold text-[#162447]">
-            Times are shown in your local timezone:{' '}
+            Times are stored in UTC &amp; shown in your local timezone:{' '}
             <span className="text-[#185ADB]">{activeTimeZone}</span>
           </div>
         </div>

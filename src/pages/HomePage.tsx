@@ -1,21 +1,35 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Code2, Gamepad2, Globe2, Handshake, Layers, Trophy, Users } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  Calendar,
+  Code2,
+  Gamepad2,
+  Globe2,
+  Handshake,
+  Layers,
+  Trophy,
+  Users,
+} from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
 import { GuildMascotBot, MemberAvatar } from '../components/illustrations/GuildArtwork';
 import { WorldMapSection } from '../components/ui/WorldMapSection';
 
 export const HomePage: React.FC = () => {
-  const { quests, projects, members, completedQuestIds } = useGuild();
+  const { quests, projects, members, events, activities, completedQuestIds, supabaseConnected } =
+    useGuild();
 
-  // First 3 featured quests matching the screenshot cards
   const featuredQuests = quests.slice(0, 3);
   const featuredProjects = projects.slice(0, 4);
+  const upcomingEvents = events.filter((e) => !e.isPast).slice(0, 3);
+  const uniqueCountriesCount = new Set(members.map((m) => m.country)).size;
 
   const stats = [
     {
       label: 'Members',
-      value: `${(248 + (members.length - 9) * 0.001).toFixed(0)}K+`,
+      value: `${248 + Math.max(0, members.length - 9)}K+`,
+      sub: `${members.filter((m) => m.isPublic).length} active profiles`,
       icon: Users,
       iconBg: 'bg-[#FFF3E0]',
       iconColor: 'text-[#FF7A1A]',
@@ -23,13 +37,15 @@ export const HomePage: React.FC = () => {
     {
       label: 'Projects',
       value: `${12 + Math.max(0, projects.length - 5)}K+`,
+      sub: `${projects.filter((p) => p.status === 'Open').length} recruiting now`,
       icon: Layers,
       iconBg: 'bg-[#E6FAF0]',
       iconColor: 'text-[#10B981]',
     },
     {
       label: 'Countries',
-      value: '120+',
+      value: `${Math.max(120, uniqueCountriesCount * 15)}+`,
+      sub: `${uniqueCountriesCount} hubs live today`,
       icon: Globe2,
       iconBg: 'bg-[#E8F1FF]',
       iconColor: 'text-[#185ADB]',
@@ -37,6 +53,7 @@ export const HomePage: React.FC = () => {
     {
       label: 'Quests',
       value: `${(8.5 + completedQuestIds.length * 0.1).toFixed(1)}K+`,
+      sub: `${quests.length} active boards`,
       icon: Trophy,
       iconBg: 'bg-[#FEF3C7]',
       iconColor: 'text-[#F59E0B]',
@@ -69,7 +86,6 @@ export const HomePage: React.FC = () => {
       {/* 1. HERO SECTION */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 pb-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          {/* Left Headline & CTA */}
           <div className="lg:col-span-6 space-y-5">
             <h1 className="font-display font-black uppercase tracking-tight leading-[0.95] text-5xl sm:text-6xl xl:text-[64px] text-[#162447]">
               THE WORLD
@@ -101,7 +117,6 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Hero Floating Castle Island Illustration */}
           <div className="lg:col-span-6 relative">
             <div className="relative rounded-3xl overflow-hidden border-2 border-[#DCE4F0] shadow-[0_14px_34px_-10px_rgba(24,90,219,0.18)] bg-[#E7F2FE]">
               <img
@@ -109,13 +124,34 @@ export const HomePage: React.FC = () => {
                 alt="Explorers and robot mascot gazing at the floating Guild Base sky castle"
                 className="w-full h-auto object-cover aspect-[16/10]"
               />
-              {/* Floating Live Tag */}
               <div className="absolute top-3.5 right-3.5 px-3.5 py-1.5 rounded-full bg-white/95 border-2 border-[#162447] shadow-[0_3px_0_0_#162447] flex items-center gap-2 text-xs font-extrabold text-[#162447]">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E] animate-pulse" />
-                Living World · Open to Everyone
+                {supabaseConnected ? 'Live Supabase Sync' : 'Living World · Open to All'}
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* LIVE GLOBAL ACTIVITY TICKER */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-2">
+        <div className="rounded-2xl bg-white border-2 border-[#DCE4F0] px-4 py-2.5 flex items-center justify-between gap-4 overflow-x-auto">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-[#185ADB] shrink-0">
+            <Activity className="w-4 h-4" /> Live Pulse
+          </div>
+          <div className="flex items-center gap-6 text-xs font-semibold text-[#334155] whitespace-nowrap">
+            {activities.slice(0, 3).map((act) => (
+              <span key={act.id} className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+                <strong>{act.actor}</strong> {act.action}{' '}
+                {act.target && <strong className="text-[#185ADB]">{act.target}</strong>}
+                <span className="text-[#94A3B8]">({act.timeAgo})</span>
+              </span>
+            ))}
+          </div>
+          <Link to="/guild-hall" className="text-xs font-extrabold text-[#185ADB] hover:underline shrink-0">
+            Open Hall →
+          </Link>
         </div>
       </section>
 
@@ -128,10 +164,7 @@ export const HomePage: React.FC = () => {
           {stats.map((stat) => {
             const Icon = stat.icon;
             return (
-              <div
-                key={stat.label}
-                className="guild-card p-4 sm:p-5 flex items-center gap-4 bg-white"
-              >
+              <div key={stat.label} className="guild-card p-4 sm:p-5 flex items-center gap-4 bg-white">
                 <div
                   className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl ${stat.iconBg} ${stat.iconColor} flex items-center justify-center shrink-0 border border-[#E2E8F0]`}
                 >
@@ -141,9 +174,8 @@ export const HomePage: React.FC = () => {
                   <div className="font-display font-black text-2xl sm:text-3xl text-[#162447] leading-none">
                     {stat.value}
                   </div>
-                  <div className="text-xs sm:text-sm font-bold text-[#64748B] mt-1">
-                    {stat.label}
-                  </div>
+                  <div className="text-xs sm:text-sm font-bold text-[#162447] mt-1">{stat.label}</div>
+                  <div className="text-[11px] font-semibold text-[#64748B]">{stat.sub}</div>
                 </div>
               </div>
             );
@@ -204,7 +236,6 @@ export const HomePage: React.FC = () => {
       {/* 4. BUILT BY THE GUILD + THERE IS A PLACE FOR YOU HERE */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          {/* Left 7 cols: Built By The Guild */}
           <div className="lg:col-span-7 flex flex-col">
             <div className="flex items-center justify-between gap-4 mb-4">
               <h2 className="font-display font-black uppercase text-xl sm:text-2xl text-[#162447] tracking-tight">
@@ -229,6 +260,7 @@ export const HomePage: React.FC = () => {
                     <img
                       src={proj.image}
                       alt={proj.title}
+                      loading="lazy"
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                     />
                   </div>
@@ -245,7 +277,6 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Right 5 cols: There Is A Place For You Here */}
           <div className="lg:col-span-5 flex items-end">
             <div className="w-full rounded-3xl bg-[#FFF3D6] border-2 border-[#162447] shadow-[0_6px_0_0_#162447] p-6 flex items-center justify-between gap-4">
               <div className="space-y-4">
@@ -272,8 +303,42 @@ export const HomePage: React.FC = () => {
       {/* 5. WORLD MAP + MONTHLY MISSION */}
       <WorldMapSection />
 
-      {/* 6. PEOPLE MAKE THE GUILD (Member Profiles Preview) */}
+      {/* 6. UPCOMING EVENTS STRIP + PEOPLE MAKE THE GUILD */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12">
+        <div className="flex items-center justify-between gap-4 mb-4">
+          <h2 className="font-display font-black uppercase text-xl sm:text-2xl text-[#162447] tracking-tight">
+            UPCOMING GLOBAL EVENTS
+          </h2>
+          <Link
+            to="/events"
+            className="text-sm font-extrabold text-[#185ADB] hover:underline inline-flex items-center gap-1"
+          >
+            All Events <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-12">
+          {upcomingEvents.map((evt) => (
+            <Link
+              key={evt.id}
+              to="/events"
+              className="guild-card guild-card-interactive p-4 bg-white flex items-center gap-4"
+            >
+              <div className="w-14 h-14 rounded-2xl bg-[#FFF6EB] border-2 border-[#FED7AA] flex flex-col items-center justify-center shrink-0">
+                <Calendar className="w-5 h-5 text-[#EA580C]" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-display font-black text-base text-[#162447] truncate">
+                  {evt.title}
+                </div>
+                <div className="text-xs font-semibold text-[#64748B] truncate">
+                  {evt.category} · {evt.attendeeCount}/{evt.capacity} going
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
+
         <div className="flex items-center justify-between gap-4 mb-4">
           <h2 className="font-display font-black uppercase text-xl sm:text-2xl text-[#162447] tracking-tight">
             PEOPLE MAKE THE GUILD
@@ -282,12 +347,12 @@ export const HomePage: React.FC = () => {
             to="/members"
             className="text-sm font-extrabold text-[#185ADB] hover:underline inline-flex items-center gap-1"
           >
-            Meet Everyone <ArrowRight className="w-4 h-4" />
+            Meet &amp; Match <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {members.slice(0, 6).map((m) => (
+          {members.filter((m) => m.isPublic).slice(0, 6).map((m) => (
             <Link
               key={m.id}
               to="/members"
