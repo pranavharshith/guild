@@ -1,12 +1,12 @@
 -- GUILD BASE — 001 Initial PostgreSQL Schema & Row Level Security (RLS)
--- Safe to run in Supabase SQL Editor or via `supabase db push`
+-- Follows Supabase Postgres & RLS Security Best Practices
 
 create extension if not exists "pgcrypto";
 
 -- 1. PROFILES (public identity separate from private contact/preferences)
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
-  username text unique not null check (char_length(username) >= 2 and char_length(username) <= 32),
+  username text unique not null check (char_length(username) between 2 and 32),
   display_name text not null,
   country text not null default 'Global',
   flag text not null default '🌍',
@@ -54,6 +54,7 @@ create table if not exists public.posts (
 );
 
 create index if not exists idx_posts_tab_created on public.posts(tab, created_at desc);
+create index if not exists idx_posts_author on public.posts(author_id);
 
 create table if not exists public.comments (
   id uuid primary key default gen_random_uuid(),
@@ -105,7 +106,7 @@ create table if not exists public.quests (
   full_brief text not null,
   category text not null check (category in ('Creative', 'Technical', 'Social', 'Knowledge', 'Community')),
   xp integer not null check (xp between 50 and 5000),
-  max_slots integer, -- null means unlimited
+  max_slots integer,
   deadline_at timestamptz,
   duration_label text not null default 'Flexible',
   icon_type text not null default 'globe',
@@ -125,6 +126,8 @@ create table if not exists public.quest_members (
   joined_at timestamptz not null default now(),
   unique (quest_id, member_id)
 );
+
+create index if not exists idx_quest_members_member on public.quest_members(member_id);
 
 create table if not exists public.submissions (
   id uuid primary key default gen_random_uuid(),
@@ -184,6 +187,8 @@ create table if not exists public.project_tasks (
   created_at timestamptz not null default now()
 );
 
+create index if not exists idx_project_tasks_project on public.project_tasks(project_id);
+
 -- 7. EVENTS & CAPACITY/WAITLIST RSVPS
 create table if not exists public.events (
   id uuid primary key default gen_random_uuid(),
@@ -211,7 +216,7 @@ create table if not exists public.event_rsvps (
   primary key (event_id, member_id)
 );
 
--- 8. XP LEDGER & ACHIEVEMENTS (Server-authoritative — no direct client inserts/updates)
+-- 8. XP LEDGER & ACHIEVEMENTS (Server-authoritative)
 create table if not exists public.xp_transactions (
   id uuid primary key default gen_random_uuid(),
   member_id uuid not null references public.profiles(id) on delete cascade,
@@ -290,107 +295,154 @@ alter table public.user_achievements enable row level security;
 alter table public.notifications enable row level security;
 alter table public.reports enable row level security;
 
--- Public profiles readable only when is_public = true or owner
+-- Profiles
 create policy "Public profiles viewable" on public.profiles
-  for select using (is_public = true or auth.uid() = id);
+  for select to anon, authenticated
+  using (is_public = true or (select auth.uid()) = id);
 create policy "Users insert own profile" on public.profiles
-  for insert with check (auth.uid() = id);
+  for insert to authenticated
+  with check ((select auth.uid()) = id);
 create policy "Users update own profile fields" on public.profiles
-  for update using (auth.uid() = id);
+  for update to authenticated
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
 
 -- Private contact strictly owner-only
 create policy "Private profile owner only" on public.profile_private
-  for all using (auth.uid() = profile_id) with check (auth.uid() = profile_id);
+  for all to authenticated
+  using ((select auth.uid()) = profile_id)
+  with check ((select auth.uid()) = profile_id);
 
--- Memberships
-create policy "Memberships readable" on public.memberships for select using (true);
+-- Memberships (read-only for authenticated)
+create policy "Memberships readable by owner or reviewers" on public.memberships
+  for select to authenticated
+  using ((select auth.uid()) = profile_id);
 
 -- Guild Hall posts & comments
-create policy "Posts readable by all" on public.posts for select using (true);
+create policy "Posts readable by all" on public.posts
+  for select to anon, authenticated using (true);
 create policy "Authenticated users create posts" on public.posts
-  for insert with check (auth.uid() = author_id);
+  for insert to authenticated
+  with check ((select auth.uid()) = author_id);
 create policy "Authors delete own posts" on public.posts
-  for delete using (auth.uid() = author_id);
+  for delete to authenticated
+  using ((select auth.uid()) = author_id);
 
-create policy "Comments readable" on public.comments for select using (true);
+create policy "Comments readable" on public.comments
+  for select to anon, authenticated using (true);
 create policy "Authenticated users create comments" on public.comments
-  for insert with check (auth.uid() = author_id);
+  for insert to authenticated
+  with check ((select auth.uid()) = author_id);
 
-create policy "Reactions readable" on public.post_reactions for select using (true);
+create policy "Reactions readable" on public.post_reactions
+  for select to anon, authenticated using (true);
 create policy "Users manage own reactions" on public.post_reactions
-  for all using (auth.uid() = profile_id) with check (auth.uid() = profile_id);
+  for all to authenticated
+  using ((select auth.uid()) = profile_id)
+  with check ((select auth.uid()) = profile_id);
 
 -- Polls
-create policy "Polls readable" on public.polls for select using (true);
-create policy "Poll options readable" on public.poll_options for select using (true);
-create policy "Poll votes readable" on public.poll_votes for select using (true);
+create policy "Polls readable" on public.polls for select to anon, authenticated using (true);
+create policy "Poll options readable" on public.poll_options for select to anon, authenticated using (true);
+create policy "Poll votes readable" on public.poll_votes for select to anon, authenticated using (true);
 create policy "Users cast/change own vote" on public.poll_votes
-  for all using (auth.uid() = profile_id) with check (auth.uid() = profile_id);
+  for all to authenticated
+  using ((select auth.uid()) = profile_id)
+  with check ((select auth.uid()) = profile_id);
 
 -- Quests & Submissions
-create policy "Quests readable" on public.quests for select using (true);
+create policy "Quests readable" on public.quests for select to anon, authenticated using (true);
 create policy "Authenticated propose quests" on public.quests
-  for insert with check (auth.uid() = proposed_by);
-create policy "Quest members readable" on public.quest_members for select using (true);
+  for insert to authenticated
+  with check ((select auth.uid()) = proposed_by);
+create policy "Quest members readable" on public.quest_members for select to anon, authenticated using (true);
 create policy "Users update own quest progress" on public.quest_members
-  for update using (auth.uid() = member_id);
+  for update to authenticated
+  using ((select auth.uid()) = member_id)
+  with check ((select auth.uid()) = member_id);
 
 create policy "Submissions readable by author or reviewers" on public.submissions
-  for select using (
-    auth.uid() = member_id
-    or exists (select 1 from public.memberships m where m.profile_id = auth.uid() and m.role in ('reviewer', 'moderator', 'council'))
+  for select to authenticated
+  using (
+    (select auth.uid()) = member_id
+    or exists (select 1 from public.memberships m where m.profile_id = (select auth.uid()) and m.role in ('reviewer', 'moderator', 'council'))
   );
 create policy "Members submit own quest work" on public.submissions
-  for insert with check (auth.uid() = member_id);
+  for insert to authenticated
+  with check ((select auth.uid()) = member_id);
 
-create policy "Reviews readable by involved parties" on public.reviews for select using (true);
+create policy "Reviews readable" on public.reviews
+  for select to authenticated using (true);
 
 -- Projects
-create policy "Projects readable" on public.projects for select using (true);
+create policy "Projects readable" on public.projects for select to anon, authenticated using (true);
 create policy "Authenticated create projects" on public.projects
-  for insert with check (auth.uid() = owner_id);
+  for insert to authenticated
+  with check ((select auth.uid()) = owner_id);
 create policy "Project owners update projects" on public.projects
-  for update using (auth.uid() = owner_id);
+  for update to authenticated
+  using ((select auth.uid()) = owner_id)
+  with check ((select auth.uid()) = owner_id);
 
-create policy "Project members readable" on public.project_members for select using (true);
+create policy "Project members readable" on public.project_members for select to anon, authenticated using (true);
 create policy "Users apply to projects" on public.project_members
-  for insert with check (auth.uid() = member_id);
+  for insert to authenticated
+  with check ((select auth.uid()) = member_id);
 create policy "Project owners manage members" on public.project_members
-  for update using (
-    exists (select 1 from public.projects p where p.id = project_id and p.owner_id = auth.uid())
+  for update to authenticated
+  using (
+    exists (select 1 from public.projects p where p.id = project_id and p.owner_id = (select auth.uid()))
+  )
+  with check (
+    exists (select 1 from public.projects p where p.id = project_id and p.owner_id = (select auth.uid()))
   );
 
-create policy "Project tasks readable" on public.project_tasks for select using (true);
+create policy "Project tasks readable" on public.project_tasks for select to anon, authenticated using (true);
 create policy "Accepted team members manage tasks" on public.project_tasks
-  for all using (
+  for all to authenticated
+  using (
     exists (
       select 1 from public.project_members pm
       where pm.project_id = project_tasks.project_id
-        and pm.member_id = auth.uid()
+        and pm.member_id = (select auth.uid())
+        and pm.application_status = 'Accepted'
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.project_members pm
+      where pm.project_id = project_tasks.project_id
+        and pm.member_id = (select auth.uid())
         and pm.application_status = 'Accepted'
     )
   );
 
 -- Events
-create policy "Events readable" on public.events for select using (true);
+create policy "Events readable" on public.events for select to anon, authenticated using (true);
 create policy "Event RSVPs readable by owner" on public.event_rsvps
-  for select using (auth.uid() = member_id);
+  for select to authenticated
+  using ((select auth.uid()) = member_id);
 
--- XP Ledger & Achievements: READ-ONLY for clients; only server RPC/triggers write!
+-- XP Ledger & Achievements: READ-ONLY for clients; only server RPC writes!
 create policy "XP transactions readable by owner" on public.xp_transactions
-  for select using (auth.uid() = member_id);
-create policy "Achievements readable" on public.achievements for select using (true);
-create policy "User achievements readable" on public.user_achievements for select using (true);
+  for select to authenticated
+  using ((select auth.uid()) = member_id);
+create policy "Achievements readable" on public.achievements for select to anon, authenticated using (true);
+create policy "User achievements readable" on public.user_achievements for select to anon, authenticated using (true);
 
 -- Notifications: owner only
 create policy "Notifications owner only" on public.notifications
-  for all using (auth.uid() = member_id) with check (auth.uid() = member_id);
+  for all to authenticated
+  using ((select auth.uid()) = member_id)
+  with check ((select auth.uid()) = member_id);
 
 -- Reports: reporter creates, moderators read
 create policy "Users submit reports" on public.reports
-  for insert with check (auth.uid() = reporter_id);
+  for insert to authenticated
+  with check ((select auth.uid()) = reporter_id);
 create policy "Moderators view reports" on public.reports
-  for select using (
-    auth.uid() = reporter_id
-    or exists (select 1 from public.memberships m where m.profile_id = auth.uid() and m.role in ('moderator', 'council'))
+  for select to authenticated
+  using (
+    (select auth.uid()) = reporter_id
+    or exists (select 1 from public.memberships m where m.profile_id = (select auth.uid()) and m.role in ('moderator', 'council'))
   );

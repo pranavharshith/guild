@@ -4,6 +4,7 @@ create or replace function public.compute_rank_for_xp(p_xp integer)
 returns text
 language sql
 immutable
+set search_path = public
 as $$
   select case
     when p_xp >= 10000 then 'Guild Legend'
@@ -20,6 +21,7 @@ create or replace function public.guard_profile_xp_columns()
 returns trigger
 language plpgsql
 security definer
+set search_path = public
 as $$
 begin
   if current_setting('role', true) = 'authenticated' then
@@ -85,6 +87,9 @@ begin
   return jsonb_build_object('status', 'joined', 'quest_id', p_quest_id);
 end;
 $$;
+
+revoke all on function public.claim_quest_slot(uuid) from public;
+grant execute on function public.claim_quest_slot(uuid) to authenticated;
 
 -- Trusted server-side review & XP ledger credit
 create or replace function public.review_quest_submission(
@@ -171,6 +176,9 @@ begin
 end;
 $$;
 
+revoke all on function public.review_quest_submission(uuid, text, text) from public;
+grant execute on function public.review_quest_submission(uuid, text, text) to authenticated;
+
 -- Atomic Event RSVP with Capacity & Waitlist
 create or replace function public.rsvp_event(p_event_id uuid)
 returns jsonb
@@ -200,7 +208,6 @@ begin
 
   if v_existing in ('Confirmed', 'Waitlisted') then
     delete from public.event_rsvps where event_id = p_event_id and member_id = v_uid;
-    -- Promote earliest waitlisted person if a confirmed spot freed up
     if v_existing = 'Confirmed' then
       update public.event_rsvps
         set rsvp_status = 'Confirmed'
@@ -231,6 +238,9 @@ begin
   return jsonb_build_object('status', v_next_status);
 end;
 $$;
+
+revoke all on function public.rsvp_event(uuid) from public;
+grant execute on function public.rsvp_event(uuid) to authenticated;
 
 -- Enable Supabase Realtime for live community feed & notifications
 do $$
