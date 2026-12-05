@@ -293,10 +293,104 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [state]);
 
-  // Subscribe to Supabase Realtime if configured
+  // Hydrate live public catalog from Supabase & subscribe to Realtime when connected
   useEffect(() => {
     const sb = getSupabaseClient();
     if (!sb) return;
+
+    void (async () => {
+      const [questsRes, eventsRes, projectsRes] = await Promise.all([
+        sb.from('quests').select('slug,title,short_title,description,full_brief,category,xp,max_slots,deadline_at,duration_label,icon_type,deliverables').limit(30),
+        sb.from('events').select('slug,title,description,starts_at_utc,iana_timezone,duration_minutes,is_all_day,format,category,host_name,host_country,capacity').limit(30),
+        sb.from('projects').select('slug,title,tagline,description,domain,status,image_url,github_url,demo_url,cross_border,looking_for,tags').limit(30),
+      ]);
+
+      setState((prev) => {
+        let nextQuests = prev.quests;
+        if (questsRes.data && questsRes.data.length > 0) {
+          const byId = new Map(prev.quests.map((q) => [q.id, q]));
+          for (const r of questsRes.data) {
+            const existing = byId.get(r.slug);
+            byId.set(r.slug, {
+              id: r.slug,
+              title: r.title,
+              shortTitle: r.short_title ?? existing?.shortTitle,
+              description: r.description,
+              fullBrief: r.full_brief,
+              category: r.category,
+              xp: r.xp,
+              joinedCount: existing?.joinedCount ?? 0,
+              maxSlots: r.max_slots ?? undefined,
+              deadlineIso: r.deadline_at ?? undefined,
+              durationLabel: r.duration_label,
+              featuredColor: existing?.featuredColor,
+              iconType: r.icon_type,
+              deliverables: r.deliverables ?? [],
+            });
+          }
+          nextQuests = Array.from(byId.values());
+        }
+
+        let nextEvents = prev.events;
+        if (eventsRes.data && eventsRes.data.length > 0) {
+          const byId = new Map(prev.events.map((e) => [e.id, e]));
+          for (const r of eventsRes.data) {
+            const existing = byId.get(r.slug);
+            byId.set(r.slug, {
+              id: r.slug,
+              title: r.title,
+              description: r.description,
+              isoStart: r.starts_at_utc,
+              ianaTimezone: r.iana_timezone,
+              durationMinutes: r.duration_minutes,
+              isAllDay: r.is_all_day,
+              format: r.format,
+              category: r.category,
+              host: r.host_name,
+              hostCountry: r.host_country,
+              attendeeCount: existing?.attendeeCount ?? 0,
+              capacity: r.capacity,
+              waitlistCount: existing?.waitlistCount ?? 0,
+              ctaLabel: existing?.ctaLabel ?? 'Register',
+              isPast: existing?.isPast,
+            });
+          }
+          nextEvents = Array.from(byId.values());
+        }
+
+        let nextProjects = prev.projects;
+        if (projectsRes.data && projectsRes.data.length > 0) {
+          const byId = new Map(prev.projects.map((p) => [p.id, p]));
+          for (const r of projectsRes.data) {
+            const existing = byId.get(r.slug);
+            byId.set(r.slug, {
+              id: r.slug,
+              title: r.title,
+              tagline: r.tagline,
+              description: r.description,
+              domain: r.domain,
+              status: r.status,
+              image: r.image_url,
+              githubUrl: r.github_url ?? existing?.githubUrl,
+              demoUrl: r.demo_url ?? existing?.demoUrl,
+              memberCount: existing?.memberCount ?? 1,
+              teamMembers: existing?.teamMembers ?? [],
+              lookingFor: r.looking_for ?? [],
+              tags: r.tags ?? [],
+              tasks: existing?.tasks ?? [],
+              milestones: existing?.milestones ?? [],
+              applications: existing?.applications ?? [],
+              updates: existing?.updates ?? [],
+              comments: existing?.comments ?? [],
+              crossBorder: r.cross_border,
+            });
+          }
+          nextProjects = Array.from(byId.values());
+        }
+
+        return { ...prev, quests: nextQuests, events: nextEvents, projects: nextProjects };
+      });
+    })();
 
     const channel = sb
       .channel('guild-base-realtime')
