@@ -810,15 +810,23 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const sb = getSupabaseClient();
 
     if (sb) {
-      if (!payload.password || payload.password.length < 6) {
-        const msg = 'Password of at least 6 characters is required to register.';
+      const pw = payload.password || '';
+      const strongPw =
+        pw.length >= 12 &&
+        /[a-z]/.test(pw) &&
+        /[A-Z]/.test(pw) &&
+        /[0-9]/.test(pw) &&
+        /[^A-Za-z0-9]/.test(pw);
+      if (!strongPw) {
+        const msg =
+          'Password must be at least 12 characters and include uppercase, lowercase, a number, and a special character.';
         setLastError(msg);
         return { ok: false, error: msg };
       }
 
       const { data, error } = await sb.auth.signUp({
         email: payload.email.trim(),
-        password: payload.password,
+        password: pw,
         options: {
           emailRedirectTo: window.location.origin + window.location.pathname,
           captchaToken: payload.captchaToken,

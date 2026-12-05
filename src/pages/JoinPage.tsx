@@ -70,11 +70,22 @@ export const JoinPage: React.FC = () => {
     );
   };
 
+  const passwordChecks = [
+    { ok: password.length >= 12, label: '12+ chars' },
+    { ok: /[a-z]/.test(password), label: 'a-z' },
+    { ok: /[A-Z]/.test(password), label: 'A-Z' },
+    { ok: /[0-9]/.test(password), label: '0-9' },
+    { ok: /[^A-Za-z0-9]/.test(password), label: 'symbol' },
+  ];
+  const isStrongPassword = passwordChecks.every((c) => c.ok);
+
   const handleStep1Continue = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (supabaseConnected && password.length < 6) {
-      setFormError('Password must be at least 6 characters.');
+    if (supabaseConnected && !isStrongPassword) {
+      setFormError(
+        'Password must be at least 12 characters with uppercase, lowercase, a number, and a special character.',
+      );
       return;
     }
     resetCaptcha();
@@ -310,17 +321,34 @@ export const JoinPage: React.FC = () => {
               </div>
 
               {supabaseConnected && (
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Create password (min 6 characters)"
-                    className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
-                  />
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#185ADB] absolute left-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      required
+                      minLength={12}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Create strong password (12+ chars)"
+                      className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-semibold bg-[#FFFDF8]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 px-1">
+                    {passwordChecks.map((c) => (
+                      <span
+                        key={c.label}
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                          c.ok
+                            ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#15803D]'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]'
+                        }`}
+                      >
+                        {c.ok ? '✓ ' : ''}
+                        {c.label}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
 
