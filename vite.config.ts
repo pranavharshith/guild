@@ -20,7 +20,7 @@ const buildInfo = {
   version: '1.0.0',
   commitSha: resolveGitCommitSha(),
   buildTimestamp: new Date().toISOString(),
-  expectedMigration: '020_atomic_reactions',
+  expectedMigration: '022_fix_profile_trigger_column',
 };
 
 function guildBuildIdentityPlugin(): Plugin {

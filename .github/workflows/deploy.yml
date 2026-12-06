@@ -33,6 +33,16 @@ jobs:
           npm test
       - name: Build
         run: |
+          if [ -n "${{ vars.VITE_SUPABASE_URL }}" ]; then
+            export VITE_SUPABASE_URL="${{ vars.VITE_SUPABASE_URL }}"
+          elif [ -n "${{ secrets.VITE_SUPABASE_URL }}" ]; then
+            export VITE_SUPABASE_URL="${{ secrets.VITE_SUPABASE_URL }}"
+          fi
+          if [ -n "${{ vars.VITE_SUPABASE_ANON_KEY }}" ]; then
+            export VITE_SUPABASE_ANON_KEY="${{ vars.VITE_SUPABASE_ANON_KEY }}"
+          elif [ -n "${{ secrets.VITE_SUPABASE_ANON_KEY }}" ]; then
+            export VITE_SUPABASE_ANON_KEY="${{ secrets.VITE_SUPABASE_ANON_KEY }}"
+          fi
           if [ -n "${{ secrets.VITE_TURNSTILE_SITE_KEY }}" ]; then
             export VITE_TURNSTILE_SITE_KEY="${{ secrets.VITE_TURNSTILE_SITE_KEY }}"
           fi
