@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, Menu, MoreHorizontal, Search, Sparkles, Trophy, Users, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Bell, ChevronDown, Menu, MoreHorizontal, Search, Sparkles, Trophy, UserPlus, X } from 'lucide-react';
 import { useGuild } from '../../context/GuildContext';
 import { GuildLogoMark, MemberAvatar } from '../illustrations/GuildArtwork';
 import { CommandPalette } from '../ui/CommandPalette';
@@ -11,11 +11,12 @@ const PRIMARY_LINKS = [
   { to: '/quests', label: 'Quests' },
   { to: '/projects', label: 'Projects' },
   { to: '/events', label: 'Events' },
+  { to: '/members', label: 'Members' },
 ];
 
 const MORE_LINKS = [
-  { to: '/members', label: 'Member Directory', icon: Users },
   { to: '/ranks', label: 'Ranks & Achievements', icon: Trophy },
+  { to: '/my-base', label: 'My Base Dashboard', icon: Sparkles },
 ];
 
 export const Navbar: React.FC = () => {
@@ -24,19 +25,45 @@ export const Navbar: React.FC = () => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const location = useLocation();
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  useEffect(() => {
+    setMoreOpen(false);
+    setNotifOpen(false);
+    setMobileOpen(false);
+  }, [location.pathname, location.hash]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setMoreOpen(false);
+        setNotifOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (moreRef.current && !moreRef.current.contains(target)) {
+        setMoreOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(target)) {
+        setNotifOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
   }, []);
 
   return (
@@ -75,37 +102,40 @@ export const Navbar: React.FC = () => {
               </NavLink>
             ))}
 
-            <NavLink
-              to="/members"
-              className={({ isActive }) =>
-                `px-2.5 xl:px-3.5 py-2 rounded-full text-[13px] xl:text-sm font-bold whitespace-nowrap shrink-0 transition-colors ${
-                  isActive ? 'bg-[#185ADB] text-white shadow-xs' : 'text-[#1E293B] hover:bg-[#EFE4CF]'
-                }`
-              }
-            >
-              Members
-            </NavLink>
-
-            <div className="relative shrink-0">
+            <div className="relative shrink-0" ref={moreRef}>
               <button
                 type="button"
-                onClick={() => setMoreOpen((v) => !v)}
-                onBlur={() => setTimeout(() => setMoreOpen(false), 180)}
-                className="px-2.5 xl:px-3 py-2 rounded-full text-sm font-bold text-[#1E293B] hover:bg-[#EFE4CF] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                onClick={() => {
+                  setNotifOpen(false);
+                  setMoreOpen((v) => !v);
+                }}
+                className={`px-2.5 xl:px-3 py-2 rounded-full text-[13px] xl:text-sm font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                  moreOpen ? 'bg-[#EFE4CF] text-[#162447]' : 'text-[#1E293B] hover:bg-[#EFE4CF]'
+                }`}
                 aria-label="More pages"
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
               >
-                <MoreHorizontal className="w-4 h-4" />
-                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                <MoreHorizontal className="w-4 h-4 shrink-0" />
+                <span>More</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 opacity-70 transition-transform ${moreOpen ? 'rotate-180' : ''}`}
+                />
               </button>
 
               {moreOpen && (
-                <div className="absolute right-0 mt-2 w-60 bg-white border-2 border-[#162447] rounded-2xl shadow-[0_6px_0_0_#162447] p-2 z-50">
+                <div
+                  role="menu"
+                  aria-label="More Guild Base pages"
+                  className="absolute right-0 mt-2 w-60 bg-white border-2 border-[#162447] rounded-2xl shadow-[0_6px_0_0_#162447] p-2 z-50"
+                >
                   {MORE_LINKS.map((item) => {
                     const Icon = item.icon;
                     return (
                       <Link
                         key={item.to}
                         to={item.to}
+                        role="menuitem"
                         onClick={() => setMoreOpen(false)}
                         className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold text-[#162447] hover:bg-[#EFF6FF] hover:text-[#185ADB] transition-colors"
                       >
@@ -115,23 +145,14 @@ export const Navbar: React.FC = () => {
                     );
                   })}
                   <Link
-                    to="/my-base"
+                    to="/join"
+                    role="menuitem"
                     onClick={() => setMoreOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold text-[#162447] hover:bg-[#FFF7ED] hover:text-[#FF7A1A] transition-colors"
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold text-[#185ADB] hover:bg-[#EFF6FF] transition-colors border-t border-[#EEF2F7] mt-1 pt-2.5"
                   >
-                    <Sparkles className="w-4 h-4 text-[#FF7A1A] shrink-0" />
-                    My Base Dashboard
+                    <UserPlus className="w-4 h-4 shrink-0" />
+                    {currentUser ? 'Invite & Account Access' : 'Join / Sign In'}
                   </Link>
-                  {currentUser && (
-                    <Link
-                      to="/join"
-                      onClick={() => setMoreOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold text-[#185ADB] hover:bg-[#EFF6FF] transition-colors border-t border-[#EEF2F7] mt-1 pt-2.5"
-                    >
-                      <Users className="w-4 h-4 shrink-0" />
-                      Invite / Account Access
-                    </Link>
-                  )}
                 </div>
               )}
             </div>
@@ -166,12 +187,16 @@ export const Navbar: React.FC = () => {
             {currentUser ? (
               <>
                 {/* Notifications */}
-                <div className="relative shrink-0">
+                <div className="relative shrink-0" ref={notifRef}>
                   <button
                     type="button"
-                    onClick={() => setNotifOpen((v) => !v)}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setNotifOpen((v) => !v);
+                    }}
                     className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] flex items-center justify-center text-[#162447] transition-colors cursor-pointer"
                     aria-label="Notifications"
+                    aria-expanded={notifOpen}
                   >
                     <Bell className="w-4 h-4" />
                     {unreadCount > 0 && (
@@ -270,8 +295,11 @@ export const Navbar: React.FC = () => {
         {/* Mobile Drawer */}
         {mobileOpen && (
           <div className="lg:hidden bg-[#FFFDF8] border-t-2 border-[#E8DEC8] px-4 py-4 space-y-1.5">
-            {[...PRIMARY_LINKS, ...MORE_LINKS, { to: '/my-base', label: 'My Base' }, { to: '/join', label: 'Join the Guild' }].map(
-              (link) => (
+            {[
+              ...PRIMARY_LINKS,
+              ...MORE_LINKS,
+              { to: '/join', label: currentUser ? 'Account & Invite' : 'Join the Guild' },
+            ].map((link) => (
                 <NavLink
                   key={link.to}
                   to={link.to}

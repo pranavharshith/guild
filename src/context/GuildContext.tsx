@@ -2036,7 +2036,10 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const addProjectTask = async (projectId: string, title: string) =>
     runTrackedAction('Adding project task...', async () => {
       const cleanTitle = sanitizePlainText(title, 200);
-      if (!cleanTitle) return;
+      if (cleanTitle.length < 2) {
+        setLastError('Task title must be at least 2 characters.');
+        return;
+      }
       const project = state.projects.find((p) => p.id === projectId);
       const sb = getSupabaseClient();
       if (!sb || !authUserId || !isUuid(project?.dbId)) {
@@ -2082,7 +2085,10 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const addProjectMilestone = async (projectId: string, title: string, dueDate: string) =>
     runTrackedAction('Adding project milestone...', async () => {
       const cleanTitle = sanitizePlainText(title, 160);
-      if (!cleanTitle) return;
+      if (cleanTitle.length < 2) {
+        setLastError('Milestone title must be at least 2 characters.');
+        return;
+      }
       const project = state.projects.find((p) => p.id === projectId);
       const sb = getSupabaseClient();
       if (!sb || !authUserId || !isUuid(project?.dbId)) {
@@ -2109,7 +2115,11 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const cleanText = sanitizePlainText(text, 1000);
       const project = state.projects.find((p) => p.id === projectId);
       const sb = getSupabaseClient();
-      if (!cleanText || !sb || !authUserId || !isUuid(project?.dbId)) {
+      if (cleanText.length < 2) {
+        setLastError('Project update must be at least 2 characters.');
+        return;
+      }
+      if (!sb || !authUserId || !isUuid(project?.dbId)) {
         setLastError('Only accepted team members can post project updates.');
         return;
       }
@@ -2719,7 +2729,9 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       const project = projectId ? state.projects.find((p) => p.id === projectId) : undefined;
       const cleanMsg = sanitizePlainText(
-        message || 'Would love to collaborate on a Guild project or quest!',
+        message.trim().length >= 2
+          ? message
+          : 'Would love to collaborate on a Guild project or quest!',
         500,
       );
 

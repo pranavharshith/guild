@@ -151,6 +151,16 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
       }, width);
       expect(issues, `Header layout issues at width ${width}px`).toEqual([]);
     }
+
+    // Desktop More dropdown opens cleanly, avoids duplicating Members, and navigates on click
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${BASE}`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'More pages' }).click();
+    const moreMenu = page.getByRole('menu', { name: /More Guild Base pages/i });
+    await expect(moreMenu).toBeVisible();
+    await expect(moreMenu.getByText('Member Directory')).toHaveCount(0);
+    await moreMenu.getByRole('menuitem', { name: /Ranks & Achievements/i }).click();
+    await expect(page).toHaveURL(/#\/ranks/);
   });
 
   test('Footer removes placeholder Discord/Stream links and resets scrollY to 0 on Contact & Join', async ({
