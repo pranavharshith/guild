@@ -1239,11 +1239,11 @@ export const MyBasePage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Supabase Live Backend Connector (hidden by default when env-configured in production) */}
+              {/* Supabase Live Backend Connector & Release Health Identity */}
               <div className="p-5 rounded-2xl bg-[#EFF6FF] border-2 border-[#BFDBFE] space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-display font-black text-base text-[#162447] flex items-center gap-2">
-                    <Database className="w-4 h-4 text-[#185ADB]" /> Supabase Backend Connection
+                    <Database className="w-4 h-4 text-[#185ADB]" /> Release Identity &amp; Backend Health
                   </div>
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
@@ -1254,6 +1254,26 @@ export const MyBasePage: React.FC = () => {
                   >
                     {supabaseConnected ? 'Connected' : 'Local Demo Mode'}
                   </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] bg-white/90 rounded-xl p-2.5 border border-[#BFDBFE]">
+                  <div>
+                    <span className="text-[#64748B] block font-semibold">Build Commit</span>
+                    <strong className="font-mono text-[#162447]">{__GUILD_BUILD_INFO__.commitSha}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B] block font-semibold">Frontend Version</span>
+                    <strong className="text-[#162447]">v{__GUILD_BUILD_INFO__.version}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B] block font-semibold">Target Migration</span>
+                    <strong className="text-[#162447]">{__GUILD_BUILD_INFO__.expectedMigration.slice(0, 14)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B] block font-semibold">Turnstile Gate</span>
+                    <strong className={import.meta.env.VITE_TURNSTILE_SITE_KEY ? 'text-[#15803D]' : 'text-[#D97706]'}>
+                      {import.meta.env.VITE_TURNSTILE_SITE_KEY ? 'Active ✓' : 'Unconfigured'}
+                    </strong>
+                  </div>
                 </div>
                 {envConfigured && !showAdvancedBackend ? (
                   <div className="flex items-center justify-between gap-2 text-xs text-[#475569]">

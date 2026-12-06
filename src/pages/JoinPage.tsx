@@ -162,7 +162,11 @@ const TurnstileBox: React.FC<TurnstileBoxProps> = ({
     </div>
 
     {TURNSTILE_SITE_KEY ? (
-      <div className="pt-1 min-h-[68px]">
+      <div
+        className="pt-1 min-h-[68px]"
+        aria-label="Cloudflare Turnstile human verification widget"
+        data-turnstile-ready={String(widgetReady)}
+      >
         <Turnstile
           key={`${widgetId}-${retryNonce}`}
           id={widgetId}

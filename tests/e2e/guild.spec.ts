@@ -21,7 +21,19 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
 
     const signupBox = await signupWidget.boundingBox();
     expect(signupBox).not.toBeNull();
+    expect(signupBox!.width).toBeGreaterThanOrEqual(250);
     expect(signupBox!.height).toBeGreaterThanOrEqual(60);
+
+    // Live Cloudflare challenge iframe must be attached and loaded (inside closed shadow root via frames())
+    await expect
+      .poll(() => page.frames().some((f) => f.url().includes('challenges.cloudflare.com')), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+
+    // Confirm secret key is never exposed in page markup
+    const htmlContent = await page.content();
+    expect(htmlContent).not.toMatch(/TURNSTILE_SECRET|service_role/i);
 
     const createBtn = page.getByRole('button', { name: /Create Account/i }).last();
     await expect(createBtn).toBeDisabled();
@@ -35,6 +47,7 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
 
     const loginBox = await loginWidget.boundingBox();
     expect(loginBox).not.toBeNull();
+    expect(loginBox!.width).toBeGreaterThanOrEqual(250);
     expect(loginBox!.height).toBeGreaterThanOrEqual(60);
 
     const signInBtn = page.getByRole('button', { name: /Sign In →/i });
@@ -50,6 +63,7 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     ).toBeAttached({ timeout: 15_000 });
     const resetBox = await resetWidget.boundingBox();
     expect(resetBox).not.toBeNull();
+    expect(resetBox!.width).toBeGreaterThanOrEqual(250);
     expect(resetBox!.height).toBeGreaterThanOrEqual(60);
     await expect(page.getByRole('button', { name: /Send Reset Link →/i })).toBeDisabled();
   });

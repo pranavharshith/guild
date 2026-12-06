@@ -77,7 +77,12 @@ export function generateEventIcs(event: GuildEvent): string {
       .replace(/\.\d{3}Z$/, 'Z');
 
   const escapeText = (s: string) =>
-    s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    s
+      .replace(/\r\n?/g, '\n')
+      .replace(/\\/g, '\\\\')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,')
+      .replace(/\n/g, '\\n');
 
   return [
     'BEGIN:VCALENDAR',

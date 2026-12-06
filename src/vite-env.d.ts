@@ -9,3 +9,11 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+declare const __GUILD_BUILD_INFO__: {
+  readonly app: string;
+  readonly version: string;
+  readonly commitSha: string;
+  readonly buildTimestamp: string;
+  readonly expectedMigration: string;
+};

@@ -235,3 +235,32 @@ describe('Member @Mention Parsing', () => {
     expect(extractMentions('')).toEqual([]);
   });
 });
+
+describe('RFC 5545 .ics Calendar Export Verification', () => {
+  it('generates valid CRLF .ics with UTC DTSTART, DTEND, UID, timezone metadata, and escaped text', () => {
+    const complexEvent: GuildEvent = {
+      ...SAMPLE_EVENT,
+      id: 'evt-intl-99',
+      title: 'Build, Play; Design\\Ship',
+      description: 'Line 1,\r\nLine 2; path\\demo',
+      isoStart: '2026-12-10T18:00:00Z',
+      durationMinutes: 90,
+      ianaTimezone: 'Asia/Tokyo',
+      format: 'Regional + Online',
+    };
+
+    const ics = generateEventIcs(complexEvent);
+    const lines = ics.split('\r\n');
+    expect(lines[0]).toBe('BEGIN:VCALENDAR');
+    expect(lines[1]).toBe('VERSION:2.0');
+    expect(lines).toContain('BEGIN:VEVENT');
+    expect(lines).toContain('UID:evt-intl-99@guildbase.world');
+    expect(lines).toContain('DTSTART:20261210T180000Z');
+    expect(lines).toContain('DTEND:20261210T193000Z');
+    expect(lines).toContain('SUMMARY:Build\\, Play\\; Design\\\\Ship');
+    expect(ics).toContain('Line 1\\,\\nLine 2\\; path\\\\demo');
+    expect(ics).toContain('Original TZ: Asia/Tokyo');
+    expect(ics).toContain('LOCATION:Regional + Online');
+    expect(lines[lines.length - 1]).toBe('END:VCALENDAR');
+  });
+});
