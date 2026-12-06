@@ -327,6 +327,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const hydrateTimerRef = useRef<number | null>(null);
   const hydrateInFlightRef = useRef<Promise<void> | null>(null);
   const pendingHydrateRef = useRef<{ userId: string | null; userEmail?: string } | null>(null);
+  const reactionBusyRef = useRef<Set<string>>(new Set());
 
   const setActiveUserId = useCallback((uid: string | null, email?: string) => {
     authUserIdRef.current = uid;
@@ -1906,13 +1907,16 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       const isOwner = project.ownerId === authUserId;
-      const { error } = await sb.from('project_members').insert({
-        project_id: project.dbId,
-        member_id: authUserId,
-        role: state.currentUser?.skills[0] || 'Collaborator',
-        application_status: isOwner ? 'Accepted' : 'Pending',
-        pitch: 'Quick join request from Projects board.',
-      });
+      const { error } = await sb.from('project_members').upsert(
+        {
+          project_id: project.dbId,
+          member_id: authUserId,
+          role: state.currentUser?.skills[0] || 'Collaborator',
+          application_status: isOwner ? 'Accepted' : 'Pending',
+          pitch: 'Quick join request from Projects board.',
+        },
+        { onConflict: 'project_id,member_id', ignoreDuplicates: true },
+      );
       if (error) {
         setLastError(error.message);
         return;
@@ -1933,13 +1937,16 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       }
 
-      const { error } = await sb.from('project_members').insert({
-        project_id: project.dbId,
-        member_id: authUserId,
-        role: sanitizePlainText(role || 'Collaborator', 60),
-        application_status: 'Pending',
-        pitch: cleanPitch,
-      });
+      const { error } = await sb.from('project_members').upsert(
+        {
+          project_id: project.dbId,
+          member_id: authUserId,
+          role: sanitizePlainText(role || 'Collaborator', 60),
+          application_status: 'Pending',
+          pitch: cleanPitch,
+        },
+        { onConflict: 'project_id,member_id', ignoreDuplicates: true },
+      );
       if (error) {
         setLastError(error.message);
         return;
@@ -2469,32 +2476,31 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const toggleReaction = async (postId: string, emoji: string) => {
     const post = state.posts.find((p) => p.id === postId);
     const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
+    const pid = post?.dbId || post?.id;
+    if (!sb || !authUserId || !isUuid(pid)) {
       setLastError('Please sign in to react to Guild Hall posts.');
       return;
     }
 
-    const has = post?.myReactions.includes(emoji) ?? false;
-    const pid = post?.dbId || post?.id;
-
-    const { error } = has
-      ? await sb
-          .from('post_reactions')
-          .delete()
-          .eq('post_id', pid)
-          .eq('profile_id', authUserId)
-          .eq('emoji', emoji)
-      : await sb.from('post_reactions').insert({
-          post_id: pid,
-          profile_id: authUserId,
-          emoji,
-        });
-
-    if (error) {
-      setLastError(error.message);
+    const busyKey = `${pid}:${emoji}`;
+    if (reactionBusyRef.current.has(busyKey)) {
       return;
     }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    reactionBusyRef.current.add(busyKey);
+
+    try {
+      const { error } = await sb.rpc('toggle_post_reaction', {
+        p_post_id: pid,
+        p_emoji: emoji,
+      });
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    } finally {
+      reactionBusyRef.current.delete(busyKey);
+    }
   };
 
   const addPostReply = async (postId: string, text: string) => {
