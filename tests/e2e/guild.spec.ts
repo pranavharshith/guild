@@ -171,6 +171,10 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     const alert = page.getByRole('alert');
     await expect(alert).toBeVisible();
     await expect(alert).toContainText('Email link is invalid or has expired');
-    expect(page.url()).toContain('127.0.0.1:4173');
+    const parsedUrl = new URL(page.url());
+    expect(['127.0.0.1:4173', 'localhost:5173', 'pranavharshith.github.io']).toContain(
+      parsedUrl.host,
+    );
+    expect(parsedUrl.hash).toBe('#/join');
   });
 });
