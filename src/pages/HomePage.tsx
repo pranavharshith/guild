@@ -130,6 +130,8 @@ export const HomePage: React.FC = () => {
               <img
                 src="./images/hero-island.jpg"
                 alt="Explorers and robot mascot gazing at the floating Guild Base sky castle"
+                fetchPriority="high"
+                decoding="async"
                 className="w-full h-auto object-cover aspect-[16/10]"
               />
               <div className="absolute top-3.5 right-3.5 px-3.5 py-1.5 rounded-full bg-white/95 border-2 border-[#162447] shadow-[0_3px_0_0_#162447] flex items-center gap-2 text-xs font-extrabold text-[#162447]">

@@ -9,19 +9,23 @@ import {
   CheckCircle2,
   Compass,
   Database,
+  Download,
   FolderKanban,
   LayoutDashboard,
   LogOut,
   RotateCcw,
   Settings,
+  Shield,
   Sparkles,
   Star,
   User,
 } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
-import { getNextRankForXp, getRankForXp } from '../data/ranks';
+import { ACHIEVEMENT_BADGES, getNextRankForXp, getRankForXp } from '../data/ranks';
 import { COUNTRIES_LIST } from '../data/members';
 import { computeProfileCompletion } from '../lib/guildUtils';
+import { downloadGuildPassportPng } from '../lib/passportExport';
+import { isEnvSupabaseConfigured } from '../lib/supabase';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
 
 type BaseTab =
@@ -31,6 +35,7 @@ type BaseTab =
   | 'projects'
   | 'events'
   | 'notifications'
+  | 'moderation'
   | 'profile'
   | 'settings';
 
@@ -50,12 +55,17 @@ export const MyBasePage: React.FC = () => {
     activities,
     notifications,
     xpTransactions,
+    collaborationInvites,
+    reports,
+    userAchievements,
     supabaseConnected,
     supabaseUrl,
     lastError,
     connectSupabase,
     disconnectSupabase,
     markAllNotificationsRead,
+    respondCollaborationInvite,
+    resolveReport,
     updateProfile,
     logout,
     resetDemoState,
@@ -64,6 +74,8 @@ export const MyBasePage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<BaseTab>('dashboard');
   const navigate = useNavigate();
 
+  const [displayNameDraft, setDisplayNameDraft] = useState(currentUser?.displayName ?? '');
+  const [avatarDraft, setAvatarDraft] = useState(currentUser?.avatarId ?? 'pranav');
   const [bioDraft, setBioDraft] = useState(currentUser?.bio ?? '');
   const [skillsDraft, setSkillsDraft] = useState(currentUser?.skills.join(', ') ?? '');
   const [langsDraft, setLangsDraft] = useState(currentUser?.languages.join(', ') ?? 'English');
@@ -73,9 +85,17 @@ export const MyBasePage: React.FC = () => {
   const [sbUrlInput, setSbUrlInput] = useState(supabaseUrl || '');
   const [sbKeyInput, setSbKeyInput] = useState('');
   const [sbStatusMsg, setSbStatusMsg] = useState('');
+  const [showAdvancedBackend, setShowAdvancedBackend] = useState(false);
+  const envConfigured = isEnvSupabaseConfigured();
+  const isModerator = currentUser?.role === 'moderator' || currentUser?.role === 'council';
+  const incomingInvites = collaborationInvites.filter(
+    (inv) => currentUser && inv.receiverId === currentUser.id && inv.status === 'Pending',
+  );
 
   useEffect(() => {
     if (!currentUser) return;
+    setDisplayNameDraft(currentUser.displayName || currentUser.username);
+    setAvatarDraft(currentUser.avatarId || 'pranav');
     setBioDraft(currentUser.bio ?? '');
     setSkillsDraft(currentUser.skills.join(', '));
     setLangsDraft(currentUser.languages.join(', ') || 'English');
@@ -149,16 +169,29 @@ export const MyBasePage: React.FC = () => {
       id: 'notifications',
       label: 'Notifications',
       icon: Bell,
-      badge: notifications.filter((n) => !n.read).length || undefined,
+      badge:
+        notifications.filter((n) => !n.read).length + incomingInvites.length || undefined,
     },
+    ...(isModerator
+      ? [
+          {
+            id: 'moderation' as BaseTab,
+            label: 'Moderation',
+            icon: Shield,
+            badge: reports.filter((r) => r.status === 'Open').length || undefined,
+          },
+        ]
+      : []),
     { id: 'profile', label: 'My Profile', icon: User },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const countryObj = COUNTRIES_LIST.find((c) => c.name === countryDraft);
-    updateProfile({
+    const res = await updateProfile({
+      displayName: displayNameDraft.trim() || currentUser.username,
+      avatarId: avatarDraft,
       bio: bioDraft.trim(),
       skills: skillsDraft
         .split(',')
@@ -171,8 +204,10 @@ export const MyBasePage: React.FC = () => {
       country: countryDraft,
       flag: countryObj?.flag ?? currentUser.flag,
     });
-    setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 2500);
+    if (res.ok) {
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 2500);
+    }
   };
 
   const handleConnectSupabase = async (e: React.FormEvent) => {
@@ -454,14 +489,47 @@ export const MyBasePage: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <div className="px-4 py-2 rounded-2xl bg-[#FFD43B] border-2 border-[#162447] text-center">
-                  <div className="font-display font-black text-2xl text-[#162447]">
-                    {currentUser.xp.toLocaleString()} XP
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="px-4 py-2 rounded-2xl bg-[#FFD43B] border-2 border-[#162447] text-center">
+                    <div className="font-display font-black text-2xl text-[#162447]">
+                      {currentUser.xp.toLocaleString()} XP
+                    </div>
+                    <div className="text-[10px] font-extrabold uppercase text-[#162447]">
+                      Verified Ledger
+                    </div>
                   </div>
-                  <div className="text-[10px] font-extrabold uppercase text-[#162447]">
-                    Verified Ledger
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadGuildPassportPng({
+                        username: currentUser.username,
+                        country: currentUser.country,
+                        flag: currentUser.flag,
+                        rank: currentRank.name,
+                        level: currentUser.level,
+                        xp: currentUser.xp,
+                        questsCompleted: completedQuestIds.length,
+                        projectsJoined: myProjects.length,
+                        skills: currentUser.skills,
+                        joinedDate: currentUser.joinedDate,
+                      })
+                    }
+                    className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2.5 text-xs border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Export PNG
+                  </button>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {ACHIEVEMENT_BADGES.filter((b) => userAchievements.includes(b.id)).map((badge) => (
+                  <span
+                    key={badge.id}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-xs font-bold text-[#B45309]"
+                  >
+                    <span>{badge.icon}</span> {badge.name}
+                  </span>
+                ))}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -625,39 +693,153 @@ export const MyBasePage: React.FC = () => {
           )}
 
           {activeTab === 'notifications' && (
-            <div className="guild-card p-6 bg-white space-y-4">
+            <div className="guild-card p-6 bg-white space-y-5">
+              {incomingInvites.length > 0 && (
+                <div className="space-y-2.5 pb-4 border-b border-[#EEF2F7]">
+                  <h3 className="font-display font-black text-base text-[#162447]">
+                    Pending Collaboration Invites ({incomingInvites.length})
+                  </h3>
+                  {incomingInvites.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="p-3.5 rounded-2xl bg-[#FFFBEB] border-2 border-[#FDE68A] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="text-xs">
+                        <div className="font-extrabold text-[#162447]">
+                          {inv.senderFlag} {inv.senderUsername} invited you to collaborate
+                        </div>
+                        <p className="text-[#475569] mt-0.5">{inv.message}</p>
+                      </div>
+                      <div className="flex gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void respondCollaborationInvite(inv.id, 'Declined')}
+                          className="px-3 py-1.5 rounded-full border border-[#FCA5A5] text-[#B91C1C] text-xs font-bold cursor-pointer"
+                        >
+                          Decline
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void respondCollaborationInvite(inv.id, 'Accepted')}
+                          className="px-3 py-1.5 rounded-full bg-[#22C55E] text-white text-xs font-bold cursor-pointer"
+                        >
+                          Accept
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="flex items-center justify-between">
                 <h2 className="font-display font-black text-2xl text-[#162447]">Notifications</h2>
                 <button
                   type="button"
-                  onClick={markAllNotificationsRead}
+                  onClick={() => void markAllNotificationsRead()}
                   className="text-xs font-extrabold text-[#185ADB] hover:underline cursor-pointer"
                 >
                   Mark all as read
                 </button>
               </div>
               <div className="space-y-2.5">
-                {notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`p-4 rounded-2xl border ${
-                      n.read ? 'bg-[#F8FAFC] border-[#E2E8F0]' : 'bg-[#EFF6FF] border-[#BFDBFE]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm text-[#162447]">{n.title}</span>
-                      <span className="text-xs text-[#94A3B8]">{n.timeAgo}</span>
+                {notifications.length === 0 ? (
+                  <p className="text-sm text-[#64748B]">No notifications yet.</p>
+                ) : (
+                  notifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`p-4 rounded-2xl border ${
+                        n.read ? 'bg-[#F8FAFC] border-[#E2E8F0]' : 'bg-[#EFF6FF] border-[#BFDBFE]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-sm text-[#162447]">{n.title}</span>
+                        <span className="text-xs text-[#94A3B8]">{n.timeAgo}</span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-[#475569] mt-1">{n.detail}</p>
                     </div>
-                    <p className="text-xs sm:text-sm text-[#475569] mt-1">{n.detail}</p>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
+            </div>
+          )}
+
+          {activeTab === 'moderation' && isModerator && (
+            <div className="guild-card p-6 bg-white space-y-4">
+              <h2 className="font-display font-black text-2xl text-[#162447]">
+                Moderation Queue
+              </h2>
+              {reports.length === 0 ? (
+                <p className="text-sm text-[#64748B]">All clear — no moderation reports right now.</p>
+              ) : (
+                <div className="space-y-3">
+                  {reports.map((rep) => (
+                    <div
+                      key={rep.id}
+                      className="p-4 rounded-2xl border-2 border-[#DCE4F0] bg-[#FFFDF8] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="text-xs space-y-1">
+                        <div className="font-extrabold text-[#162447]">
+                          {rep.targetLabel} ·{' '}
+                          <span className="text-[#185ADB]">{rep.status || 'Open'}</span>
+                        </div>
+                        <p className="text-[#334155]">{rep.reason}</p>
+                        <div className="text-[#94A3B8]">{rep.createdAt}</div>
+                      </div>
+                      {rep.status === 'Open' && (
+                        <div className="flex gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void resolveReport(rep.id, 'Reviewed', 'Reviewed by moderator')}
+                            className="px-3 py-1.5 rounded-full border border-[#DCE4F0] text-xs font-bold text-[#162447] cursor-pointer"
+                          >
+                            Mark Reviewed
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void resolveReport(rep.id, 'Resolved', 'Resolved by moderator')}
+                            className="px-3 py-1.5 rounded-full bg-[#22C55E] text-white text-xs font-bold cursor-pointer"
+                          >
+                            Resolve
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {activeTab === 'profile' && (
             <form onSubmit={handleSaveProfile} className="guild-card p-6 bg-white space-y-4">
               <h2 className="font-display font-black text-2xl text-[#162447]">My Profile</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-[#162447] mb-1">Display Name</label>
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={displayNameDraft}
+                    onChange={(e) => setDisplayNameDraft(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#162447] mb-1">Passport Avatar</label>
+                  <select
+                    value={avatarDraft}
+                    onChange={(e) => setAvatarDraft(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm font-semibold bg-white"
+                  >
+                    {['pranav', 'zenith', 'devarjun', 'lunaraven', 'sakuradev', 'rizwen', 'meera', 'mateosol', 'elenav', 'kai'].map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-[#162447] mb-1">Country</label>
@@ -776,7 +958,7 @@ export const MyBasePage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Supabase Live Backend Connector */}
+              {/* Supabase Live Backend Connector (hidden by default when env-configured in production) */}
               <div className="p-5 rounded-2xl bg-[#EFF6FF] border-2 border-[#BFDBFE] space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-display font-black text-base text-[#162447] flex items-center gap-2">
@@ -792,53 +974,68 @@ export const MyBasePage: React.FC = () => {
                     {supabaseConnected ? 'Connected' : 'Local Demo Mode'}
                   </span>
                 </div>
-                <p className="text-xs text-[#475569]">
-                  Paste your Supabase Project URL and <strong>publishable anon key</strong> (never a{' '}
-                  <code>service_role</code> key) after running <code>supabase/migrations/*.sql</code>.
-                </p>
-
-                {lastError && (
-                  <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] text-xs text-[#B91C1C]">
-                    {lastError}
-                  </div>
-                )}
-
-                <form onSubmit={handleConnectSupabase} className="space-y-2.5">
-                  <input
-                    type="url"
-                    required
-                    value={sbUrlInput}
-                    onChange={(e) => setSbUrlInput(e.target.value)}
-                    placeholder="https://your-project-ref.supabase.co"
-                    className="w-full px-3.5 py-2 rounded-xl border border-[#BFDBFE] bg-white text-xs font-medium"
-                  />
-                  <input
-                    type="password"
-                    required
-                    value={sbKeyInput}
-                    onChange={(e) => setSbKeyInput(e.target.value)}
-                    placeholder="Publishable anon key (eyJ...)"
-                    className="w-full px-3.5 py-2 rounded-xl border border-[#BFDBFE] bg-white text-xs font-medium"
-                  />
-                  <div className="flex flex-wrap items-center gap-2">
+                {envConfigured && !showAdvancedBackend ? (
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#475569]">
+                    <span>Connected via verified production build environment.</span>
                     <button
-                      type="submit"
-                      className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
+                      type="button"
+                      onClick={() => setShowAdvancedBackend(true)}
+                      className="font-bold text-[#185ADB] hover:underline cursor-pointer"
                     >
-                      Connect Supabase
+                      Advanced
                     </button>
-                    {supabaseConnected && (
-                      <button
-                        type="button"
-                        onClick={disconnectSupabase}
-                        className="guild-pill-btn bg-white text-[#475569] px-4 py-2 text-xs border border-[#DCE4F0]"
-                      >
-                        Disconnect
-                      </button>
-                    )}
-                    {sbStatusMsg && <span className="text-xs font-bold text-[#185ADB]">{sbStatusMsg}</span>}
                   </div>
-                </form>
+                ) : (
+                  <>
+                    <p className="text-xs text-[#475569]">
+                      Paste your Supabase Project URL and <strong>publishable anon key</strong> (never a{' '}
+                      <code>service_role</code> key) after running <code>supabase/migrations/*.sql</code>.
+                    </p>
+
+                    {lastError && (
+                      <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] text-xs text-[#B91C1C]">
+                        {lastError}
+                      </div>
+                    )}
+
+                    <form onSubmit={handleConnectSupabase} className="space-y-2.5">
+                      <input
+                        type="url"
+                        required
+                        value={sbUrlInput}
+                        onChange={(e) => setSbUrlInput(e.target.value)}
+                        placeholder="https://your-project-ref.supabase.co"
+                        className="w-full px-3.5 py-2 rounded-xl border border-[#BFDBFE] bg-white text-xs font-medium"
+                      />
+                      <input
+                        type="password"
+                        required
+                        value={sbKeyInput}
+                        onChange={(e) => setSbKeyInput(e.target.value)}
+                        placeholder="Publishable anon key (eyJ...)"
+                        className="w-full px-3.5 py-2 rounded-xl border border-[#BFDBFE] bg-white text-xs font-medium"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="submit"
+                          className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
+                        >
+                          Connect Supabase
+                        </button>
+                        {supabaseConnected && !envConfigured && (
+                          <button
+                            type="button"
+                            onClick={disconnectSupabase}
+                            className="guild-pill-btn bg-white text-[#475569] px-4 py-2 text-xs border border-[#DCE4F0]"
+                          >
+                            Disconnect
+                          </button>
+                        )}
+                        {sbStatusMsg && <span className="text-xs font-bold text-[#185ADB]">{sbStatusMsg}</span>}
+                      </div>
+                    </form>
+                  </>
+                )}
               </div>
 
               <div className="pt-3 border-t border-[#EEF2F7] flex items-center justify-between gap-4">

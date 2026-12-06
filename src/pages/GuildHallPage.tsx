@@ -13,6 +13,7 @@ import {
   Send,
   Sparkles,
   Star,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
@@ -38,10 +39,14 @@ export const GuildHallPage: React.FC = () => {
     activities,
     pollOptions,
     votedPollOptionId,
+    onlineCount,
+    onlineMembers,
     createPost,
+    deletePost,
     toggleLikePost,
     toggleReaction,
     addPostReply,
+    deleteComment,
     votePoll,
     submitReport,
   } = useGuild();
@@ -379,6 +384,17 @@ export const GuildHallPage: React.FC = () => {
                                 >
                                   <Flag className="w-3.5 h-3.5" />
                                 </button>
+                                {currentUser && post.authorId === currentUser.id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void deletePost(post.id)}
+                                    className="p-1 rounded-full text-[#94A3B8] hover:text-[#E11D48] transition-colors cursor-pointer"
+                                    title="Delete post"
+                                    aria-label="Delete post"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </div>
 
@@ -433,15 +449,27 @@ export const GuildHallPage: React.FC = () => {
                             {replyOpen && (
                               <div className="mt-4 pt-3 border-t border-[#EEF2F7] space-y-3">
                                 {post.replies.map((rep) => (
-                                  <div key={rep.id} className="flex items-start gap-2.5 bg-[#FDF6E9] p-3 rounded-2xl">
-                                    <MemberAvatar avatarId={rep.avatarId} size="sm" />
-                                    <div className="text-xs">
-                                      <div className="font-bold text-[#162447]">
-                                        {rep.author} {rep.flag}{' '}
-                                        <span className="font-normal text-[#94A3B8]">· {rep.timeAgo}</span>
+                                  <div key={rep.id} className="flex items-start justify-between gap-2.5 bg-[#FDF6E9] p-3 rounded-2xl">
+                                    <div className="flex items-start gap-2.5">
+                                      <MemberAvatar avatarId={rep.avatarId} size="sm" />
+                                      <div className="text-xs">
+                                        <div className="font-bold text-[#162447]">
+                                          {rep.author} {rep.flag}{' '}
+                                          <span className="font-normal text-[#94A3B8]">· {rep.timeAgo}</span>
+                                        </div>
+                                        <p className="text-[#334155] mt-0.5">{rep.text}</p>
                                       </div>
-                                      <p className="text-[#334155] mt-0.5">{rep.text}</p>
                                     </div>
+                                    {currentUser && rep.authorId === currentUser.id && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void deleteComment(rep.id)}
+                                        className="p-1 rounded-full text-[#94A3B8] hover:text-[#E11D48] cursor-pointer"
+                                        aria-label="Delete reply"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
                                   </div>
                                 ))}
                                 <div className="flex gap-2">
@@ -532,9 +560,21 @@ export const GuildHallPage: React.FC = () => {
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display font-black text-lg text-[#162447]">Live Activity</h3>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#16A34A] bg-[#DCFCE7] px-2.5 py-0.5 rounded-full">
-                <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse" /> LIVE
+                <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse" /> {onlineCount} ONLINE
               </span>
             </div>
+            {onlineMembers.length > 0 && (
+              <div className="mb-3 pb-3 border-b border-[#EEF2F7] flex flex-wrap items-center gap-1.5">
+                {onlineMembers.slice(0, 6).map((om) => (
+                  <span
+                    key={om.username}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#185ADB] text-[11px] font-bold"
+                  >
+                    {om.flag} {om.username}
+                  </span>
+                ))}
+              </div>
+            )}
             {activities.length === 0 ? (
               <p className="text-xs text-[#64748B]">
                 Activity will stream here as members join and post.

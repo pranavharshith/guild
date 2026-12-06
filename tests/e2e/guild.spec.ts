@@ -175,4 +175,17 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     expect(turnstileBox!.x).toBeGreaterThanOrEqual(0);
     expect(turnstileBox!.x + turnstileBox!.width).toBeLessThanOrEqual(390);
   });
+
+  test('Global search Command Palette opens and filters across quests, projects, and events', async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /Global search/i }).click();
+    const dialog = page.getByRole('dialog', { name: /Global Guild Search/i });
+    await expect(dialog).toBeVisible();
+
+    const searchInput = dialog.getByPlaceholder(/Search quests, projects, members, events, or posts/i);
+    await searchInput.fill('Solstice');
+    await expect(dialog.getByText('Solstice Garden — 3D Social Space')).toBeVisible();
+  });
 });

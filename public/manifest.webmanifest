@@ -1,0 +1,16 @@
+{
+  "name": "GUILD BASE — Global Community Headquarters",
+  "short_name": "Guild Base",
+  "description": "A home for people across the world: community, quests, collaborative projects, and global events.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FDF6E9",
+  "theme_color": "#185ADB",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

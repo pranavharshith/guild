@@ -1,14 +1,36 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const ALLOWED_ORIGINS = new Set([
+  'https://pranavharshith.github.io',
+  'http://localhost:5173',
+  'http://127.0.0.1:4173',
+]);
+
+function buildCorsHeaders(origin: string | null): Record<string, string> {
+  const allowOrigin = origin && ALLOWED_ORIGINS.has(origin)
+    ? origin
+    : 'https://pranavharshith.github.io';
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+}
 
 Deno.serve(async (req: Request) => {
+  const corsHeaders = buildCorsHeaders(req.headers.get('origin'));
+
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
+  }
+
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 
   try {
@@ -38,7 +60,7 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await supabase.rpc('review_quest_submission', {
       p_submission_id: submissionId,
       p_decision: decision,
-      p_feedback: feedback ?? '',
+      p_feedback: typeof feedback === 'string' ? feedback.slice(0, 1000) : '',
     });
 
     if (error) {

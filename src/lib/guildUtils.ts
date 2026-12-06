@@ -1,3 +1,4 @@
+import { COUNTRIES_LIST } from '../data/members';
 import { GuildEvent, GuildMember, OpenTableMatch, UserProfile } from '../types/guild';
 
 export interface CollaboratorMatch {
@@ -96,6 +97,27 @@ export function generateEventIcs(event: GuildEvent): string {
   ].join('\r\n');
 }
 
+/**
+ * Builds a Google Calendar deep-link URL for one-click event scheduling.
+ */
+export function generateGoogleCalendarUrl(event: GuildEvent): string {
+  const start = new Date(event.isoStart);
+  const end = new Date(start.getTime() + event.durationMinutes * 60 * 1000);
+  const fmtUtc = (d: Date) =>
+    d
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}Z$/, 'Z');
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: event.title,
+    dates: `${fmtUtc(start)}/${fmtUtc(end)}`,
+    details: `${event.description} — Hosted by ${event.host} (${event.ianaTimezone})`,
+    location: event.format,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
 export function computeProfileCompletion(user: UserProfile | null): {
   percent: number;
   missing: string[];
@@ -141,5 +163,63 @@ export function pickOpenTableMatch(
     sharedInterests: shared.length > 0 ? shared : partner.interests.slice(0, 2),
     prompt: `Swap a 15-minute voice/text story about what people build in ${partner.country} vs. ${currentUser.country}!`,
     weekLabel: 'This Week · Open Table Round #48',
+  };
+}
+
+function getUtcOffsetHours(ianaTimezone: string): number {
+  try {
+    const now = new Date();
+    const utcDate = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
+    const tzDate = new Date(now.toLocaleString('en-US', { timeZone: ianaTimezone }));
+    return (tzDate.getTime() - utcDate.getTime()) / 3600000;
+  } catch {
+    return 0;
+  }
+}
+
+export interface TimezoneOverlapResult {
+  myTz: string;
+  partnerTz: string;
+  overlapHoursUtc: number[];
+  summary: string;
+}
+
+/**
+ * Finds overlapping daytime/evening hours (08:00–22:00 local) between two countries.
+ */
+export function computeTimezoneOverlap(myCountry: string, partnerCountry: string): TimezoneOverlapResult {
+  const myMeta = COUNTRIES_LIST.find((c) => c.name === myCountry);
+  const partnerMeta = COUNTRIES_LIST.find((c) => c.name === partnerCountry);
+  const myTz = myMeta?.ianaTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const partnerTz = partnerMeta?.ianaTimezone || 'UTC';
+
+  const offsetA = getUtcOffsetHours(myTz);
+  const offsetB = getUtcOffsetHours(partnerTz);
+
+  const overlapHoursUtc: number[] = [];
+  for (let utc = 0; utc < 24; utc++) {
+    const localA = ((utc + offsetA) % 24 + 24) % 24;
+    const localB = ((utc + offsetB) % 24 + 24) % 24;
+    if (localA >= 8 && localA <= 22 && localB >= 8 && localB <= 22) {
+      overlapHoursUtc.push(utc);
+    }
+  }
+
+  if (overlapHoursUtc.length === 0) {
+    return {
+      myTz,
+      partnerTz,
+      overlapHoursUtc,
+      summary: 'Opposite timezones — great for async handoffs!',
+    };
+  }
+
+  const first = String(overlapHoursUtc[0]).padStart(2, '0');
+  const last = String((overlapHoursUtc[overlapHoursUtc.length - 1] + 1) % 24).padStart(2, '0');
+  return {
+    myTz,
+    partnerTz,
+    overlapHoursUtc,
+    summary: `Best live window: ${first}:00–${last}:00 UTC (${overlapHoursUtc.length}h overlap)`,
   };
 }

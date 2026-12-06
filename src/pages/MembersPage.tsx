@@ -1,30 +1,43 @@
-import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Award,
   CheckCircle2,
+  Clock,
   Coffee,
+  Download,
   Globe2,
+  Radio,
   Search,
   Sparkles,
   UserPlus,
 } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
-import { computeCollaboratorMatches, pickOpenTableMatch } from '../lib/guildUtils';
+import { computeCollaboratorMatches, computeTimezoneOverlap, pickOpenTableMatch } from '../lib/guildUtils';
 import { GuildMember } from '../types/guild';
 import { DirectoryTreeArt, MemberAvatar } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
+import { RealtimeRoomChat } from '../components/ui/RealtimeRoomChat';
+import { downloadGuildPassportPng } from '../lib/passportExport';
 
 export const MembersPage: React.FC = () => {
-  const { currentUser, members, updateProfile } = useGuild();
+  const { currentUser, members, updateProfile, sendCollaborationInvite } = useGuild();
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [countryFilter, setCountryFilter] = useState('All');
+  const [countryFilter, setCountryFilter] = useState(() => searchParams.get('country') || 'All');
   const [skillFilter, setSkillFilter] = useState('All');
   const [sortBy, setSortBy] = useState<'active' | 'xp' | 'quests'>('active');
   const [availableOnly, setAvailableOnly] = useState(false);
   const [showMatching, setShowMatching] = useState(true);
   const [selectedMember, setSelectedMember] = useState<GuildMember | null>(null);
-  const [invitedNames, setInvitedNames] = useState<string[]>([]);
+  const [invitedIds, setInvitedIds] = useState<string[]>([]);
+  const [inviteMessage, setInviteMessage] = useState('');
+  const [openTableChatOpen, setOpenTableChatOpen] = useState(false);
+
+  useEffect(() => {
+    const paramCountry = searchParams.get('country');
+    if (paramCountry) setCountryFilter(paramCountry);
+  }, [searchParams]);
 
   const publicMembers = useMemo(() => members.filter((m) => m.isPublic), [members]);
 
@@ -69,11 +82,21 @@ export const MembersPage: React.FC = () => {
       });
   }, [publicMembers, search, countryFilter, skillFilter, availableOnly, sortBy]);
 
-  const handleInvite = (username: string) => {
-    if (!invitedNames.includes(username)) {
-      setInvitedNames((prev) => [...prev, username]);
+  const handleInvite = async (member: GuildMember) => {
+    const res = await sendCollaborationInvite(
+      member.id,
+      inviteMessage.trim() || `Hey ${member.username}, would love to collaborate on a Guild project or quest!`,
+    );
+    if (res.ok && !invitedIds.includes(member.id)) {
+      setInvitedIds((prev) => [...prev, member.id]);
+      setInviteMessage('');
     }
   };
+
+  const timezoneOverlap = useMemo(() => {
+    if (!selectedMember) return null;
+    return computeTimezoneOverlap(currentUser?.country || 'Global', selectedMember.country);
+  }, [currentUser?.country, selectedMember]);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10 space-y-6">
@@ -87,7 +110,7 @@ export const MembersPage: React.FC = () => {
             Find your people across borders.
           </p>
           <p className="text-xs font-bold text-[#64748B] mt-2">
-            Showing {filtered.length} public profiles across {countries.length - 1} countries
+            Showing {filtered.length} public profiles across {Math.max(0, countries.length - 1)} countries
           </p>
         </div>
         <DirectoryTreeArt className="w-40 h-32 sm:w-48 sm:h-36 shrink-0" />
@@ -151,7 +174,7 @@ export const MembersPage: React.FC = () => {
           )}
         </div>
 
-        {/* The Open Table (Weekly 1:1 Chat Matchmaking) */}
+        {/* The Open Table (Weekly 1:1 Chat Matchmaking + Live Room) */}
         <div className="lg:col-span-4 guild-brutal-card p-5 bg-[#FFFDF8] flex flex-col justify-between">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFD43B] border border-[#162447] text-[11px] font-extrabold text-[#162447] mb-2">
@@ -161,7 +184,7 @@ export const MembersPage: React.FC = () => {
               Weekly 1:1 Global Pairing
             </h3>
             {currentUser?.openTableOptedIn && openTableMatch ? (
-              <div className="mt-2.5 p-3 rounded-2xl bg-[#FDF6E9] border border-[#E8DEC8] space-y-1.5">
+              <div className="mt-2.5 p-3 rounded-2xl bg-[#FDF6E9] border border-[#E8DEC8] space-y-2">
                 <div className="flex items-center gap-2">
                   <MemberAvatar avatarId={openTableMatch.partnerAvatarId} size="sm" />
                   <div className="text-xs">
@@ -172,17 +195,24 @@ export const MembersPage: React.FC = () => {
                   </div>
                 </div>
                 <p className="text-[11px] text-[#475569]">{openTableMatch.prompt}</p>
+                <button
+                  type="button"
+                  onClick={() => setOpenTableChatOpen(true)}
+                  className="w-full guild-pill-btn bg-[#185ADB] text-white py-1.5 text-xs border border-[#162447]"
+                >
+                  <Radio className="w-3.5 h-3.5 text-[#34D399]" /> Open Live Table Chat
+                </button>
               </div>
             ) : (
               <p className="text-xs text-[#475569] mt-1">
-                Opt in to get paired once a week for a friendly 15-minute chat with a guild member from another country.
+                Opt in to get paired once a week for a friendly 15-minute live chat with a guild member from another country.
               </p>
             )}
           </div>
           {currentUser && (
             <button
               type="button"
-              onClick={() => updateProfile({ openTableOptedIn: !currentUser.openTableOptedIn })}
+              onClick={() => void updateProfile({ openTableOptedIn: !currentUser.openTableOptedIn })}
               className={`mt-3 w-full guild-pill-btn py-2 text-xs border-2 ${
                 currentUser.openTableOptedIn
                   ? 'bg-[#DCFCE7] text-[#15803D] border-[#22C55E]'
@@ -357,8 +387,15 @@ export const MembersPage: React.FC = () => {
               </p>
             </div>
 
+            {timezoneOverlap && (
+              <div className="p-2.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-bold text-[#185ADB] flex items-center justify-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                {timezoneOverlap.summary}
+              </div>
+            )}
+
             <p className="text-sm text-[#334155] bg-[#FDF6E9] p-4 rounded-2xl border border-[#E8DEC8]">
-              {selectedMember.bio}
+              {selectedMember.bio || 'Exploring cross-border quests and collaborative projects.'}
             </p>
 
             <div className="grid grid-cols-3 gap-2.5">
@@ -412,21 +449,80 @@ export const MembersPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-2">
-              {invitedNames.includes(selectedMember.username) ? (
-                <div className="w-full guild-pill-btn bg-[#DCFCE7] text-[#15803D] border-2 border-[#22C55E] py-3 text-sm">
-                  <CheckCircle2 className="w-4 h-4" /> Collaboration Invite Sent!
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleInvite(selectedMember.username)}
-                  className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
-                >
-                  <UserPlus className="w-4 h-4" /> Invite to Collaborate
-                </button>
+            <div className="pt-2 space-y-2">
+              {currentUser && currentUser.id !== selectedMember.id && (
+                invitedIds.includes(selectedMember.id) ? (
+                  <div className="w-full guild-pill-btn bg-[#DCFCE7] text-[#15803D] border-2 border-[#22C55E] py-3 text-sm">
+                    <CheckCircle2 className="w-4 h-4" /> Collaboration Invite Sent!
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      maxLength={300}
+                      value={inviteMessage}
+                      onChange={(e) => setInviteMessage(e.target.value)}
+                      placeholder="Optional note (e.g. Let's team up on a quest!)..."
+                      className="w-full px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleInvite(selectedMember)}
+                      className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                    >
+                      <UserPlus className="w-4 h-4" /> Invite to Collaborate
+                    </button>
+                  </div>
+                )
               )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  downloadGuildPassportPng({
+                    username: selectedMember.username,
+                    country: selectedMember.country,
+                    flag: selectedMember.flag,
+                    rank: selectedMember.rank,
+                    level: selectedMember.level,
+                    xp: selectedMember.xp,
+                    questsCompleted: selectedMember.questsCompleted,
+                    projectsJoined: selectedMember.projectsJoined,
+                    skills: selectedMember.skills,
+                    joinedDate: selectedMember.joinedDate,
+                  })
+                }
+                className="w-full guild-pill-btn bg-[#FDF6E9] hover:bg-[#F5E8D0] text-[#162447] py-2.5 text-xs border-2 border-[#DCE4F0]"
+              >
+                <Download className="w-3.5 h-3.5 text-[#185ADB]" /> Download Passport Card (.png)
+              </button>
             </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Open Table Live Chat Modal */}
+      <Modal
+        open={openTableChatOpen}
+        onClose={() => setOpenTableChatOpen(false)}
+        title="The Open Table — Live Chat"
+        subtitle={
+          openTableMatch
+            ? `1:1 Global Pairing with ${openTableMatch.partnerUsername} (${openTableMatch.partnerFlag} ${openTableMatch.partnerCountry})`
+            : ''
+        }
+        maxWidth="max-w-lg"
+      >
+        {openTableMatch && currentUser && (
+          <div className="space-y-3">
+            <div className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E]">
+              <strong>Icebreaker:</strong> {openTableMatch.prompt}
+            </div>
+            <RealtimeRoomChat
+              roomId={`opentable-${[currentUser.username, openTableMatch.partnerUsername].sort().join('-')}`}
+              title="Open Table Room"
+              subtitle="Live ephemeral 15-minute chat via Supabase Realtime"
+            />
           </div>
         )}
       </Modal>

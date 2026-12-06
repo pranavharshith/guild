@@ -16,6 +16,7 @@ import { useGuild } from '../context/GuildContext';
 import { Quest, QuestCategory, QuestLifecycleStatus } from '../types/guild';
 import { QuestArtIcon, TrophyBannerArt } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
+import { sanitizeExternalUrl } from '../lib/security';
 
 const CATEGORIES: ('All' | QuestCategory)[] = [
   'All',
@@ -427,6 +428,7 @@ export const QuestsPage: React.FC = () => {
                     <textarea
                       rows={3}
                       required
+                      maxLength={3000}
                       value={submitNotes}
                       onChange={(e) => setSubmitNotes(e.target.value)}
                       placeholder="Share a summary of your work for peer review..."
@@ -501,14 +503,14 @@ export const QuestsPage: React.FC = () => {
                   </div>
 
                   <p className="text-sm text-[#334155] bg-[#FDF6E9] p-3 rounded-xl">{sub.notes}</p>
-                  {sub.link && (
+                  {sanitizeExternalUrl(sub.link) && (
                     <a
-                      href={sub.link}
+                      href={sanitizeExternalUrl(sub.link)!}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="text-xs font-bold text-[#185ADB] hover:underline block"
                     >
-                      Evidence link: {sub.link} ↗
+                      Evidence link: {sanitizeExternalUrl(sub.link)} ↗
                     </a>
                   )}
 

@@ -107,6 +107,7 @@ const PasswordRequirements: React.FC<{ checks: ReturnType<typeof evaluatePasswor
 
 interface TurnstileBoxProps {
   widgetId: string;
+  retryNonce: number;
   requiredLabel: string;
   turnstileRef: React.RefObject<TurnstileInstance | null>;
   turnstileOptions: {
@@ -129,6 +130,7 @@ interface TurnstileBoxProps {
 
 const TurnstileBox: React.FC<TurnstileBoxProps> = ({
   widgetId,
+  retryNonce,
   requiredLabel,
   turnstileRef,
   turnstileOptions,
@@ -161,7 +163,7 @@ const TurnstileBox: React.FC<TurnstileBoxProps> = ({
     {TURNSTILE_SITE_KEY ? (
       <div className="pt-1 min-h-[68px]">
         <Turnstile
-          key={widgetId}
+          key={`${widgetId}-${retryNonce}`}
           id={widgetId}
           ref={turnstileRef}
           siteKey={TURNSTILE_SITE_KEY}
@@ -205,7 +207,10 @@ export const JoinPage: React.FC = () => {
     passwordRecoveryMode,
     clearPasswordRecovery,
     joinGuild,
+    resendConfirmationEmail,
     loginDemoUser,
+    signInWithOAuth,
+    enabledOAuthProviders,
     requestPasswordReset,
     completePasswordReset,
     supabaseConnected,
@@ -245,6 +250,8 @@ export const JoinPage: React.FC = () => {
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState<string | null>(null);
   const [widgetReady, setWidgetReady] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
 
   const turnstileOptions = useMemo(
     () => ({
@@ -285,6 +292,8 @@ export const JoinPage: React.FC = () => {
   const resetCaptcha = () => {
     setCaptchaToken(null);
     setCaptchaError(null);
+    setWidgetReady(false);
+    setRetryNonce((n) => n + 1);
     turnstileRef.current?.reset();
   };
 
@@ -555,6 +564,7 @@ export const JoinPage: React.FC = () => {
   }
 
   const turnstileProps = {
+    retryNonce,
     turnstileRef,
     turnstileOptions,
     captchaToken,
@@ -625,12 +635,29 @@ export const JoinPage: React.FC = () => {
             )}
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
+            {confirmationEmail && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await resendConfirmationEmail(confirmationEmail);
+                  setResendStatus(
+                    res.ok
+                      ? 'Verification email resent! Check your inbox and spam folder.'
+                      : res.error || 'Could not resend right now. Try Sign In or wait a minute.',
+                  );
+                }}
+                className="guild-pill-btn bg-[#FFFBEB] text-[#162447] border-2 border-[#F59E0B] px-5 py-2.5 text-sm"
+              >
+                Resend Verification Email
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 const targetEmail = resetSentEmail || confirmationEmail || '';
                 setConfirmationEmail(null);
                 setResetSentEmail(null);
+                setResendStatus(null);
                 switchMode('login', targetEmail);
               }}
               className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm"
@@ -642,12 +669,16 @@ export const JoinPage: React.FC = () => {
               onClick={() => {
                 setConfirmationEmail(null);
                 setResetSentEmail(null);
+                setResendStatus(null);
               }}
               className="guild-pill-btn bg-[#FFFDF8] text-[#162447] border-2 border-[#DCE4F0] px-5 py-2.5 text-sm"
             >
               Back
             </button>
           </div>
+          {resendStatus && (
+            <p className="text-xs font-bold text-[#185ADB] pt-1">{resendStatus}</p>
+          )}
         </div>
       ) : (
         <div className="max-w-2xl mx-auto">
@@ -687,6 +718,34 @@ export const JoinPage: React.FC = () => {
               </div>
             )}
 
+            {mode !== 'reset' && (enabledOAuthProviders.github || enabledOAuthProviders.google) && (
+              <div className="space-y-2.5 pb-4 border-b border-[#EEF2F7]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {enabledOAuthProviders.github && (
+                    <button
+                      type="button"
+                      onClick={() => void signInWithOAuth('github')}
+                      className="guild-pill-btn bg-[#162447] hover:bg-[#0F172A] text-white py-2.5 px-4 text-xs font-extrabold border-2 border-[#162447]"
+                    >
+                      Continue with GitHub
+                    </button>
+                  )}
+                  {enabledOAuthProviders.google && (
+                    <button
+                      type="button"
+                      onClick={() => void signInWithOAuth('google')}
+                      className="guild-pill-btn bg-[#FFFDF8] hover:bg-[#EFF6FF] text-[#162447] py-2.5 px-4 text-xs font-extrabold border-2 border-[#DCE4F0]"
+                    >
+                      Continue with Google
+                    </button>
+                  )}
+                </div>
+                <div className="text-center text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                  or continue with email &amp; Turnstile
+                </div>
+              </div>
+            )}
+
             {errorMsg && (
               <div
                 role="alert"
@@ -711,6 +770,25 @@ export const JoinPage: React.FC = () => {
                       className="px-3 py-1 rounded-full bg-[#185ADB] text-white text-xs font-extrabold cursor-pointer"
                     >
                       Reset Password
+                    </button>
+                  </div>
+                )}
+                {mode === 'login' && errorMsg.toLowerCase().includes('email not confirmed') && loginEmail.trim() && (
+                  <div className="pl-6">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await resendConfirmationEmail(loginEmail.trim());
+                        if (res.ok) {
+                          setConfirmationEmail(loginEmail.trim());
+                          setErrorMsg(null);
+                        } else if (res.error) {
+                          setErrorMsg(res.error);
+                        }
+                      }}
+                      className="px-3 py-1 rounded-full bg-white border border-[#EF4444] text-xs font-extrabold text-[#162447] hover:bg-[#FEE2E2] cursor-pointer"
+                    >
+                      Resend Confirmation Email →
                     </button>
                   </div>
                 )}

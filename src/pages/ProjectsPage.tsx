@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -7,10 +7,13 @@ import {
   ExternalLink,
   Flag,
   GitBranch,
+  GitFork,
   Globe2,
   MessageSquare,
   Plus,
+  Radio,
   Send,
+  Star,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -18,6 +21,9 @@ import { useGuild } from '../context/GuildContext';
 import { GuildProject, ProjectStatus } from '../types/guild';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
+import { RealtimeRoomChat } from '../components/ui/RealtimeRoomChat';
+import { fetchGithubRepoStats, GithubRepoStats } from '../lib/github';
+import { sanitizeExternalUrl } from '../lib/security';
 
 const STATUS_TABS: ('All Projects' | ProjectStatus)[] = [
   'All Projects',
@@ -32,21 +38,25 @@ const STATUS_STYLE: Record<ProjectStatus, string> = {
   Completed: 'bg-[#FEF3C7] text-[#B45309]',
 };
 
-type WorkspaceTab = 'tasks' | 'milestones' | 'team' | 'discussion';
+type WorkspaceTab = 'tasks' | 'milestones' | 'team' | 'discussion' | 'warroom';
 
 export const ProjectsPage: React.FC = () => {
   const {
+    currentUser,
     projects,
     joinedProjectIds,
     joinProject,
     applyToProject,
+    withdrawProjectApplication,
     decideProjectApplication,
     createProject,
     toggleProjectTask,
     addProjectTask,
     toggleProjectMilestone,
+    addProjectMilestone,
     addProjectUpdate,
     addProjectComment,
+    updateProjectStatus,
   } = useGuild();
 
   const [activeStatus, setActiveStatus] = useState<'All Projects' | ProjectStatus>('All Projects');
@@ -56,10 +66,14 @@ export const ProjectsPage: React.FC = () => {
 
   const [commentText, setCommentText] = useState('');
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
+  const [newMilestoneDue, setNewMilestoneDue] = useState('');
   const [newUpdateText, setNewUpdateText] = useState('');
   const [applyRole, setApplyRole] = useState('Contributor');
   const [applyPitch, setApplyPitch] = useState('');
   const [applySent, setApplySent] = useState(false);
+
+  const [repoStats, setRepoStats] = useState<GithubRepoStats | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -78,6 +92,16 @@ export const ProjectsPage: React.FC = () => {
 
   const activeProject = projects.find((p) => p.id === selectedProjectId) || null;
 
+  useEffect(() => {
+    setRepoStats(null);
+    if (!activeProject?.githubUrl) return;
+    const controller = new AbortController();
+    void fetchGithubRepoStats(activeProject.githubUrl, controller.signal).then((stats) => {
+      if (stats) setRepoStats(stats);
+    });
+    return () => controller.abort();
+  }, [activeProject?.id, activeProject?.githubUrl]);
+
   const openProjectModal = (proj: GuildProject) => {
     setSelectedProjectId(proj.id);
     setWsTab('tasks');
@@ -86,10 +110,10 @@ export const ProjectsPage: React.FC = () => {
     setApplySent(false);
   };
 
-  const handleCreateProject = (e: React.FormEvent) => {
+  const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newTagline.trim()) return;
-    createProject({
+    await createProject({
       title: newTitle,
       tagline: newTagline,
       description: newDescription.trim() || newTagline,
@@ -108,34 +132,49 @@ export const ProjectsPage: React.FC = () => {
     setCreateOpen(false);
   };
 
-  const handleAddComment = (e: React.FormEvent) => {
+  const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeProject || !commentText.trim()) return;
-    addProjectComment(activeProject.id, commentText);
+    await addProjectComment(activeProject.id, commentText);
     setCommentText('');
   };
 
-  const handleAddTask = (e: React.FormEvent) => {
+  const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeProject || !newTaskTitle.trim()) return;
-    addProjectTask(activeProject.id, newTaskTitle);
+    await addProjectTask(activeProject.id, newTaskTitle);
     setNewTaskTitle('');
   };
 
-  const handleAddUpdate = (e: React.FormEvent) => {
+  const handleAddMilestone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeProject || !newMilestoneTitle.trim()) return;
+    await addProjectMilestone(activeProject.id, newMilestoneTitle, newMilestoneDue || 'TBD');
+    setNewMilestoneTitle('');
+    setNewMilestoneDue('');
+  };
+
+  const handleAddUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeProject || !newUpdateText.trim()) return;
-    addProjectUpdate(activeProject.id, newUpdateText);
+    await addProjectUpdate(activeProject.id, newUpdateText);
     setNewUpdateText('');
   };
 
-  const handleApply = (e: React.FormEvent) => {
+  const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeProject || !applyPitch.trim()) return;
-    applyToProject(activeProject.id, applyRole, applyPitch);
+    await applyToProject(activeProject.id, applyRole, applyPitch);
     setApplyPitch('');
     setApplySent(true);
   };
+
+  const safeGithubHref = sanitizeExternalUrl(activeProject?.githubUrl);
+  const safeDemoHref = sanitizeExternalUrl(activeProject?.demoUrl);
+  const isOwner = Boolean(currentUser && activeProject?.ownerId === currentUser.id);
+  const myPendingApp = activeProject?.applications.find(
+    (a) => currentUser && a.memberId === currentUser.id && a.status === 'Pending',
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10">
@@ -174,6 +213,7 @@ export const ProjectsPage: React.FC = () => {
             <img
               src="./images/projects-banner.jpg"
               alt="Guild members collaborating around laptops and idea cards"
+              decoding="async"
               className="w-full h-full object-cover"
             />
           </div>
@@ -217,6 +257,7 @@ export const ProjectsPage: React.FC = () => {
                   src={project.image}
                   alt={project.title}
                   loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                 />
                 <div className="absolute top-3 left-3 flex items-center gap-2">
@@ -244,7 +285,7 @@ export const ProjectsPage: React.FC = () => {
                     <span className="text-xs font-extrabold uppercase tracking-wider text-[#185ADB]">
                       {project.domain} · {project.status}
                     </span>
-                    {project.githubUrl && (
+                    {sanitizeExternalUrl(project.githubUrl) && (
                       <span className="text-[11px] font-bold text-[#475569] inline-flex items-center gap-1">
                         <GitBranch className="w-3 h-3" /> GitHub Linked
                       </span>
@@ -303,12 +344,22 @@ export const ProjectsPage: React.FC = () => {
                 alt={activeProject.title}
                 className="w-full h-full object-cover"
               />
-              <div className="absolute bottom-3 right-3 flex items-center gap-2">
-                {activeProject.githubUrl && (
+              <div className="absolute bottom-3 right-3 flex flex-wrap items-center gap-2">
+                {safeDemoHref && (
                   <a
-                    href={activeProject.githubUrl}
+                    href={safeDemoHref}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
+                    className="guild-pill-btn bg-[#FFD43B] text-[#162447] px-3.5 py-1.5 text-xs border border-[#162447]"
+                  >
+                    Live Demo <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+                {safeGithubHref && (
+                  <a
+                    href={safeGithubHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="guild-pill-btn bg-[#162447] text-white px-3.5 py-1.5 text-xs border border-white/20"
                   >
                     <GitBranch className="w-3.5 h-3.5" /> GitHub Repo <ExternalLink className="w-3 h-3" />
@@ -316,6 +367,48 @@ export const ProjectsPage: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {/* Live GitHub Repo Telemetry + Owner Status Control */}
+            {(repoStats || isOwner) && (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                {repoStats ? (
+                  <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-[#162447]">
+                    <span className="text-[#185ADB]">{repoStats.fullName}</span>
+                    <span className="inline-flex items-center gap-1">
+                      <Star className="w-3.5 h-3.5 text-[#F59E0B] fill-[#FFD43B]" /> {repoStats.stars}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <GitFork className="w-3.5 h-3.5 text-[#64748B]" /> {repoStats.forks}
+                    </span>
+                    <span className="text-[#64748B]">{repoStats.openIssues} issues</span>
+                    {repoStats.language && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#185ADB] text-[11px]">
+                        {repoStats.language}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-xs font-bold text-[#64748B]">Project Owner Controls</span>
+                )}
+
+                {isOwner && (
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] font-extrabold text-[#64748B]">Status:</label>
+                    <select
+                      value={activeProject.status}
+                      onChange={(e) =>
+                        void updateProjectStatus(activeProject.id, e.target.value as ProjectStatus)
+                      }
+                      className="px-2.5 py-1 rounded-lg border border-[#DCE4F0] text-xs font-bold bg-white"
+                    >
+                      <option value="Open">Open</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Completed">Completed</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
 
             <p className="text-sm sm:text-base text-[#334155] leading-relaxed">
               {activeProject.description}
@@ -328,17 +421,19 @@ export const ProjectsPage: React.FC = () => {
                 { id: 'milestones' as const, label: `Milestones & Updates (${activeProject.milestones.length})` },
                 { id: 'team' as const, label: `Team & Apply (${activeProject.applications.length} pending)` },
                 { id: 'discussion' as const, label: `Discussion (${activeProject.comments.length})` },
+                { id: 'warroom' as const, label: 'Live War Room' },
               ].map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setWsTab(t.id)}
-                  className={`guild-pill-btn px-3.5 py-1.5 text-xs border ${
+                  className={`guild-pill-btn px-3.5 py-1.5 text-xs border inline-flex items-center gap-1.5 ${
                     wsTab === t.id
                       ? 'bg-[#185ADB] text-white border-[#162447]'
                       : 'bg-[#F8FAFC] text-[#475569] border-[#DCE4F0] hover:border-[#185ADB]'
                   }`}
                 >
+                  {t.id === 'warroom' && <Radio className="w-3 h-3 text-[#22C55E]" />}
                   {t.label}
                 </button>
               ))}
@@ -359,7 +454,7 @@ export const ProjectsPage: React.FC = () => {
                       <button
                         key={task.id}
                         type="button"
-                        onClick={() => toggleProjectTask(activeProject.id, task.id)}
+                        onClick={() => void toggleProjectTask(activeProject.id, task.id)}
                         className="w-full text-left p-3 rounded-xl border-2 border-[#DCE4F0] hover:border-[#185ADB] bg-white flex items-center justify-between gap-3 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-2.5">
@@ -385,6 +480,7 @@ export const ProjectsPage: React.FC = () => {
                 <form onSubmit={handleAddTask} className="flex gap-2">
                   <input
                     type="text"
+                    maxLength={200}
                     value={newTaskTitle}
                     onChange={(e) => setNewTaskTitle(e.target.value)}
                     placeholder="Add a new task to the board..."
@@ -404,38 +500,71 @@ export const ProjectsPage: React.FC = () => {
               <div className="space-y-4">
                 <div className="space-y-2">
                   <h4 className="font-display font-extrabold text-xs uppercase text-[#64748B]">
-                    Milestones (click to toggle)
+                    Milestones (persisted · click to toggle)
                   </h4>
-                  {activeProject.milestones.map((ms) => (
+                  {activeProject.milestones.length === 0 ? (
+                    <p className="text-xs text-[#94A3B8]">No milestones yet — add the first one below!</p>
+                  ) : (
+                    activeProject.milestones.map((ms) => (
+                      <button
+                        key={ms.id}
+                        type="button"
+                        onClick={() => void toggleProjectMilestone(activeProject.id, ms.id)}
+                        className="w-full text-left p-3 rounded-xl border-2 border-[#DCE4F0] hover:border-[#185ADB] bg-white flex items-center justify-between cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 text-sm font-bold text-[#162447]">
+                          <Flag className={`w-4 h-4 ${ms.done ? 'text-[#22C55E]' : 'text-[#FF7A1A]'}`} />
+                          <span className={ms.done ? 'line-through text-[#94A3B8]' : ''}>{ms.title}</span>
+                        </span>
+                        <span className="text-xs font-bold text-[#64748B]">{ms.dueDate}</span>
+                      </button>
+                    ))
+                  )}
+                  <form onSubmit={handleAddMilestone} className="flex flex-wrap gap-2 pt-1">
+                    <input
+                      type="text"
+                      maxLength={160}
+                      value={newMilestoneTitle}
+                      onChange={(e) => setNewMilestoneTitle(e.target.value)}
+                      placeholder="New milestone title..."
+                      className="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs bg-white"
+                    />
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={newMilestoneDue}
+                      onChange={(e) => setNewMilestoneDue(e.target.value)}
+                      placeholder="Target (e.g. Jan 15)"
+                      className="w-36 px-3 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs bg-white"
+                    />
                     <button
-                      key={ms.id}
-                      type="button"
-                      onClick={() => toggleProjectMilestone(activeProject.id, ms.id)}
-                      className="w-full text-left p-3 rounded-xl border-2 border-[#DCE4F0] hover:border-[#185ADB] bg-white flex items-center justify-between cursor-pointer"
+                      type="submit"
+                      className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
                     >
-                      <span className="flex items-center gap-2 text-sm font-bold text-[#162447]">
-                        <Flag className={`w-4 h-4 ${ms.done ? 'text-[#22C55E]' : 'text-[#FF7A1A]'}`} />
-                        <span className={ms.done ? 'line-through text-[#94A3B8]' : ''}>{ms.title}</span>
-                      </span>
-                      <span className="text-xs font-bold text-[#64748B]">{ms.dueDate}</span>
+                      + Milestone
                     </button>
-                  ))}
+                  </form>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2 pt-2 border-t border-[#EEF2F7]">
                   <h4 className="font-display font-extrabold text-xs uppercase text-[#64748B]">
                     Progress Updates
                   </h4>
-                  {activeProject.updates.map((u) => (
-                    <div key={u.id} className="p-3 rounded-xl bg-[#FDF6E9] border border-[#E8DEC8] text-xs">
-                      <span className="font-extrabold text-[#162447]">{u.author}</span>{' '}
-                      <span className="text-[#94A3B8]">· {u.createdAt}</span>
-                      <p className="text-[#334155] mt-1">{u.text}</p>
-                    </div>
-                  ))}
+                  {activeProject.updates.length === 0 ? (
+                    <p className="text-xs text-[#94A3B8]">No progress logs posted yet.</p>
+                  ) : (
+                    activeProject.updates.map((u) => (
+                      <div key={u.id} className="p-3 rounded-xl bg-[#FDF6E9] border border-[#E8DEC8] text-xs">
+                        <span className="font-extrabold text-[#162447]">{u.author}</span>{' '}
+                        <span className="text-[#94A3B8]">· {u.createdAt}</span>
+                        <p className="text-[#334155] mt-1">{u.text}</p>
+                      </div>
+                    ))
+                  )}
                   <form onSubmit={handleAddUpdate} className="flex gap-2">
                     <input
                       type="text"
+                      maxLength={1000}
                       value={newUpdateText}
                       onChange={(e) => setNewUpdateText(e.target.value)}
                       placeholder="Post a build milestone or progress log..."
@@ -473,18 +602,26 @@ export const ProjectsPage: React.FC = () => {
                       ))}
                     </div>
                   </div>
-                  {!joinedProjectIds.includes(activeProject.id) && (
+                  {!joinedProjectIds.includes(activeProject.id) && !myPendingApp && (
                     <button
                       type="button"
-                      onClick={() => joinProject(activeProject.id)}
+                      onClick={() => void joinProject(activeProject.id)}
                       className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border-2 border-[#162447] shrink-0"
                     >
                       Quick Join
                     </button>
                   )}
+                  {myPendingApp && (
+                    <button
+                      type="button"
+                      onClick={() => void withdrawProjectApplication(activeProject.id)}
+                      className="guild-pill-btn bg-white text-[#B91C1C] px-4 py-2 text-xs border-2 border-[#FCA5A5] shrink-0"
+                    >
+                      Withdraw Pending
+                    </button>
+                  )}
                 </div>
 
-                {/* Pending Applications */}
                 {activeProject.applications.length > 0 && (
                   <div className="space-y-2">
                     <h4 className="font-display font-extrabold text-xs uppercase text-[#64748B]">
@@ -506,22 +643,26 @@ export const ProjectsPage: React.FC = () => {
                           </div>
                         </div>
                         {app.status === 'Pending' ? (
-                          <div className="flex gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => decideProjectApplication(activeProject.id, app.id, 'Declined')}
-                              className="px-3 py-1.5 rounded-full border border-[#FCA5A5] text-[#B91C1C] text-xs font-bold cursor-pointer"
-                            >
-                              Decline
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => decideProjectApplication(activeProject.id, app.id, 'Accepted')}
-                              className="px-3 py-1.5 rounded-full bg-[#22C55E] text-white text-xs font-bold cursor-pointer"
-                            >
-                              Accept
-                            </button>
-                          </div>
+                          isOwner ? (
+                            <div className="flex gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => void decideProjectApplication(activeProject.id, app.id, 'Declined')}
+                                className="px-3 py-1.5 rounded-full border border-[#FCA5A5] text-[#B91C1C] text-xs font-bold cursor-pointer"
+                              >
+                                Decline
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void decideProjectApplication(activeProject.id, app.id, 'Accepted')}
+                                className="px-3 py-1.5 rounded-full bg-[#22C55E] text-white text-xs font-bold cursor-pointer"
+                              >
+                                Accept
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs font-bold text-[#F59E0B]">Pending Owner Review</span>
+                          )
                         ) : (
                           <span className="text-xs font-extrabold text-[#16A34A]">{app.status}</span>
                         )}
@@ -530,51 +671,54 @@ export const ProjectsPage: React.FC = () => {
                   </div>
                 )}
 
-                {/* Apply Form */}
-                <form onSubmit={handleApply} className="p-4 rounded-2xl border-2 border-[#DCE4F0] bg-white space-y-2.5">
-                  <div className="font-display font-extrabold text-xs uppercase text-[#162447] flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4 text-[#185ADB]" /> Apply with a Role &amp; Pitch
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      value={applyRole}
-                      onChange={(e) => setApplyRole(e.target.value)}
-                      placeholder="Role (e.g. Designer)"
-                      className="px-3 py-2 rounded-xl border border-[#DCE4F0] text-xs font-semibold"
-                    />
-                    <input
-                      type="text"
-                      required
-                      value={applyPitch}
-                      onChange={(e) => setApplyPitch(e.target.value)}
-                      placeholder="How would you love to contribute?"
-                      className="sm:col-span-2 px-3 py-2 rounded-xl border border-[#DCE4F0] text-xs"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    {applySent ? (
-                      <span className="text-xs font-bold text-[#16A34A]">
-                        ✓ Application submitted to team!
-                      </span>
-                    ) : (
-                      <span />
-                    )}
-                    <button
-                      type="submit"
-                      className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
-                    >
-                      Send Application
-                    </button>
-                  </div>
-                </form>
+                {!joinedProjectIds.includes(activeProject.id) && !myPendingApp && (
+                  <form onSubmit={handleApply} className="p-4 rounded-2xl border-2 border-[#DCE4F0] bg-white space-y-2.5">
+                    <div className="font-display font-extrabold text-xs uppercase text-[#162447] flex items-center gap-1.5">
+                      <UserCheck className="w-4 h-4 text-[#185ADB]" /> Apply with a Role &amp; Pitch
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={applyRole}
+                        onChange={(e) => setApplyRole(e.target.value)}
+                        placeholder="Role (e.g. Designer)"
+                        className="px-3 py-2 rounded-xl border border-[#DCE4F0] text-xs font-semibold"
+                      />
+                      <input
+                        type="text"
+                        required
+                        maxLength={500}
+                        value={applyPitch}
+                        onChange={(e) => setApplyPitch(e.target.value)}
+                        placeholder="How would you love to contribute?"
+                        className="sm:col-span-2 px-3 py-2 rounded-xl border border-[#DCE4F0] text-xs"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      {applySent ? (
+                        <span className="text-xs font-bold text-[#16A34A]">
+                          ✓ Application submitted to team!
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <button
+                        type="submit"
+                        className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
+                      >
+                        Send Application
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             )}
 
             {wsTab === 'discussion' && (
               <div>
                 <h4 className="font-display font-extrabold text-sm uppercase text-[#162447] mb-2.5 flex items-center gap-1.5">
-                  <MessageSquare className="w-4 h-4 text-[#185ADB]" /> Team Discussion
+                  <MessageSquare className="w-4 h-4 text-[#185ADB]" /> Team Discussion (persisted)
                 </h4>
                 <div className="space-y-2.5 mb-3">
                   {activeProject.comments.length === 0 ? (
@@ -597,6 +741,7 @@ export const ProjectsPage: React.FC = () => {
                 <form onSubmit={handleAddComment} className="flex gap-2">
                   <input
                     type="text"
+                    maxLength={1000}
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
                     placeholder="Write an update or offer to help..."
@@ -610,6 +755,14 @@ export const ProjectsPage: React.FC = () => {
                   </button>
                 </form>
               </div>
+            )}
+
+            {wsTab === 'warroom' && (
+              <RealtimeRoomChat
+                roomId={`proj-${activeProject.id}`}
+                title={`${activeProject.title} — Live War Room`}
+                subtitle="Real-time ephemeral team sync over Supabase Broadcast"
+              />
             )}
           </div>
         )}
@@ -628,6 +781,7 @@ export const ProjectsPage: React.FC = () => {
             <input
               type="text"
               required
+              maxLength={140}
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder="e.g. Global Soundscape Map"
@@ -666,6 +820,7 @@ export const ProjectsPage: React.FC = () => {
             <input
               type="text"
               required
+              maxLength={240}
               value={newTagline}
               onChange={(e) => setNewTagline(e.target.value)}
               placeholder="What are we building together?"
@@ -688,6 +843,7 @@ export const ProjectsPage: React.FC = () => {
             <label className="block text-xs font-bold text-[#162447] mb-1">Full Description</label>
             <textarea
               rows={3}
+              maxLength={3000}
               value={newDescription}
               onChange={(e) => setNewDescription(e.target.value)}
               placeholder="Share the vision, milestones, and how teammates can jump in..."

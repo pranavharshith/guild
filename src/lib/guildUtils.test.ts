@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   computeCollaboratorMatches,
   computeProfileCompletion,
+  computeTimezoneOverlap,
   generateEventIcs,
+  generateGoogleCalendarUrl,
   pickOpenTableMatch,
 } from './guildUtils';
 import { getLevelForXp, getNextRankForXp, getRankForXp } from '../data/ranks';
@@ -187,5 +189,22 @@ describe('Contribution-Based Ranks & Levels', () => {
     expect(getNextRankForXp(2400)?.name).toBe('Specialist');
     expect(getNextRankForXp(12000)).toBeNull();
     expect(getLevelForXp(2400)).toBe(5);
+  });
+});
+
+describe('Google Calendar Deep Link & Timezone Overlap', () => {
+  it('generates valid Google Calendar URL for an event', () => {
+    const url = generateGoogleCalendarUrl(INITIAL_EVENTS[0]);
+    expect(url).toContain('https://calendar.google.com/calendar/render?');
+    expect(url).toContain('action=TEMPLATE');
+    expect(url).toContain('Global+Game+Night');
+  });
+
+  it('computes overlapping live collaboration hours across timezones', () => {
+    const overlap = computeTimezoneOverlap('India', 'United Kingdom');
+    expect(overlap.myTz).toBe('Asia/Kolkata');
+    expect(overlap.partnerTz).toBe('Europe/London');
+    expect(overlap.overlapHoursUtc.length).toBeGreaterThan(0);
+    expect(overlap.summary).toContain('UTC');
   });
 });

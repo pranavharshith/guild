@@ -5,14 +5,16 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  ExternalLink,
   Globe2,
   Hourglass,
   Plus,
+  Share2,
   Sparkles,
   Users,
 } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
-import { generateEventIcs } from '../lib/guildUtils';
+import { generateEventIcs, generateGoogleCalendarUrl } from '../lib/guildUtils';
 import { GuildEvent } from '../types/guild';
 import { EventsCalendarArt } from '../components/illustrations/GuildArtwork';
 
@@ -35,6 +37,7 @@ export const EventsPage: React.FC = () => {
     eventReminders,
     toggleEventRegistration,
     toggleEventReminder,
+    pushToast,
   } = useGuild();
   const [activeTab, setActiveTab] = useState<EventsTab>('Upcoming');
   const [selectedTz, setSelectedTz] = useState<string>('auto');
@@ -89,6 +92,28 @@ export const EventsPage: React.FC = () => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleShareEvent = async (evt: GuildEvent) => {
+    const shareText = `${evt.title} (${formatFullDateTime(evt.isoStart, evt.isAllDay)}) — Guild Base`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: evt.title,
+          text: shareText,
+          url: window.location.href,
+        });
+        return;
+      } catch {
+        // Fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${shareText} · ${window.location.href}`);
+      pushToast('Event Link Copied', `Copied details for "${evt.title}" to clipboard.`, 'info');
+    } catch {
+      // Ignore clipboard restrictions
+    }
   };
 
   const visibleEvents = events.filter((evt) => {
@@ -150,6 +175,7 @@ export const EventsPage: React.FC = () => {
           const hasReminder = eventReminders.includes(evt.id);
           const hasStarted = Date.now() > new Date(evt.isoStart).getTime() + (evt.durationMinutes || 60) * 60000;
           const statusLabel = evt.isPast || hasStarted ? 'Past Event' : 'Upcoming';
+          const gcalUrl = generateGoogleCalendarUrl(evt);
 
           return (
             <article
@@ -213,10 +239,28 @@ export const EventsPage: React.FC = () => {
                   <Download className="w-3.5 h-3.5 text-[#185ADB]" />
                   <span>Add (.ics)</span>
                 </button>
+                <a
+                  href={gcalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="guild-pill-btn px-3 py-2 rounded-full bg-[#F8FAFC] border-2 border-[#DCE4F0] hover:border-[#185ADB] text-xs font-extrabold text-[#162447] whitespace-nowrap"
+                  title="Add to Google Calendar"
+                >
+                  GCal <ExternalLink className="w-3 h-3 text-[#185ADB]" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleShareEvent(evt)}
+                  className="w-9 h-9 rounded-full border-2 bg-[#F8FAFC] border-[#DCE4F0] hover:border-[#185ADB] text-[#64748B] flex items-center justify-center cursor-pointer"
+                  title="Share event"
+                  aria-label={`Share ${evt.title}`}
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
                 {!evt.isPast && (
                   <button
                     type="button"
-                    onClick={() => toggleEventReminder(evt.id)}
+                    onClick={() => void toggleEventReminder(evt.id)}
                     className={`w-9 h-9 rounded-full border-2 flex items-center justify-center cursor-pointer transition-colors ${
                       hasReminder
                         ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#D97706]'
@@ -236,7 +280,7 @@ export const EventsPage: React.FC = () => {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => toggleEventRegistration(evt.id)}
+                    onClick={() => void toggleEventRegistration(evt.id)}
                     className={`guild-pill-btn px-6 py-2.5 text-sm border-2 transition-all ${
                       rsvpStatus === 'Waitlisted'
                         ? 'bg-[#FEF3C7] text-[#B45309] border-[#F59E0B]'

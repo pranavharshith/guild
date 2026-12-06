@@ -2,23 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Globe, Sparkles, ArrowRight } from 'lucide-react';
 import { useGuild } from '../../context/GuildContext';
-
-const COUNTRY_COORDS: Record<string, { x: number; y: number; color: string }> = {
-  Canada: { x: 20, y: 33, color: '#FF7A1A' },
-  'United States': { x: 22, y: 42, color: '#185ADB' },
-  Mexico: { x: 20, y: 51, color: '#34D399' },
-  Brazil: { x: 32, y: 68, color: '#34D399' },
-  'United Kingdom': { x: 47, y: 28, color: '#185ADB' },
-  France: { x: 48, y: 34, color: '#FF7A1A' },
-  Germany: { x: 52, y: 32, color: '#FFD43B' },
-  Kenya: { x: 57, y: 58, color: '#34D399' },
-  UAE: { x: 61, y: 44, color: '#38BDF8' },
-  India: { x: 69, y: 48, color: '#FF7A1A' },
-  Singapore: { x: 77, y: 58, color: '#34D399' },
-  'South Korea': { x: 81, y: 39, color: '#185ADB' },
-  Japan: { x: 84, y: 38, color: '#EC4899' },
-  Australia: { x: 85, y: 74, color: '#185ADB' },
-};
+import { COUNTRIES_LIST, projectLatLonToPercent } from '../../data/members';
 
 const MISSION_GOAL = 100;
 
@@ -37,8 +21,11 @@ export const WorldMapSection: React.FC = () => {
       }
     }
     return Array.from(counts.values()).map((h) => {
-      const coords = COUNTRY_COORDS[h.country] || { x: 50, y: 46, color: '#185ADB' };
-      return { ...h, ...coords };
+      const meta = COUNTRIES_LIST.find((c) => c.name === h.country);
+      const projected = meta
+        ? { ...projectLatLonToPercent(meta.lat, meta.lon), color: meta.color }
+        : { x: 50, y: 46, color: '#185ADB' };
+      return { ...h, ...projected };
     });
   }, [members]);
 
@@ -131,9 +118,12 @@ export const WorldMapSection: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#185ADB] text-xs font-extrabold shrink-0">
-                    {activeHub.count} {activeHub.count === 1 ? 'member' : 'members'}
-                  </span>
+                  <Link
+                    to={`/members?country=${encodeURIComponent(activeHub.country)}`}
+                    className="px-2.5 py-1 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#185ADB] text-xs font-extrabold shrink-0"
+                  >
+                    {activeHub.count} {activeHub.count === 1 ? 'member' : 'members'} →
+                  </Link>
                 </div>
               ) : (
                 <div className="flex items-center justify-between gap-3">

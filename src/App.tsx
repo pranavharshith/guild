@@ -1,16 +1,67 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { Component, Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { GuildProvider, useGuild } from './context/GuildContext';
 import { Layout } from './components/layout/Layout';
 import { HomePage } from './pages/HomePage';
-import { GuildHallPage } from './pages/GuildHallPage';
-import { QuestsPage } from './pages/QuestsPage';
-import { ProjectsPage } from './pages/ProjectsPage';
-import { EventsPage } from './pages/EventsPage';
-import { MembersPage } from './pages/MembersPage';
-import { RanksPage } from './pages/RanksPage';
-import { JoinPage } from './pages/JoinPage';
-import { MyBasePage } from './pages/MyBasePage';
+
+const GuildHallPage = lazy(() =>
+  import('./pages/GuildHallPage').then((m) => ({ default: m.GuildHallPage })),
+);
+const QuestsPage = lazy(() => import('./pages/QuestsPage').then((m) => ({ default: m.QuestsPage })));
+const ProjectsPage = lazy(() =>
+  import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })),
+);
+const EventsPage = lazy(() => import('./pages/EventsPage').then((m) => ({ default: m.EventsPage })));
+const MembersPage = lazy(() =>
+  import('./pages/MembersPage').then((m) => ({ default: m.MembersPage })),
+);
+const RanksPage = lazy(() => import('./pages/RanksPage').then((m) => ({ default: m.RanksPage })));
+const JoinPage = lazy(() => import('./pages/JoinPage').then((m) => ({ default: m.JoinPage })));
+const MyBasePage = lazy(() => import('./pages/MyBasePage').then((m) => ({ default: m.MyBasePage })));
+
+class AppErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'Unexpected rendering error' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-20 text-center">
+          <div className="guild-brutal-card p-8 bg-white space-y-4">
+            <h1 className="font-display font-black text-2xl text-[#162447]">
+              Something went sideways in Guild Base
+            </h1>
+            <p className="text-sm text-[#475569]">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm border-2 border-[#162447]"
+            >
+              Reload Guild Base
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const PageLoader: React.FC = () => (
+  <div className="max-w-lg mx-auto px-4 py-20 text-center">
+    <div className="w-10 h-10 mx-auto rounded-full border-4 border-[#185ADB] border-t-transparent animate-spin" />
+    <p className="text-xs font-bold text-[#64748B] mt-3">Loading Guild Base module...</p>
+  </div>
+);
 
 const ScrollToTop: React.FC = () => {
   const { pathname, hash, key } = useLocation();
@@ -52,7 +103,6 @@ const AppRoutes: React.FC = () => {
     }
   }, [authLoading, justConfirmedSignup, currentUser, pathname, clearConfirmedSignup]);
 
-  // Wait for Supabase to exchange URL tokens/code BEFORE HashRouter fallback overwrites window.location.hash
   if (authLoading && hasAuthCallback) {
     return (
       <div className="max-w-lg mx-auto px-4 py-20 text-center">
@@ -78,31 +128,35 @@ const AppRoutes: React.FC = () => {
   }
 
   return (
-    <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/guild-hall" element={<GuildHallPage />} />
-      <Route path="/quests" element={<QuestsPage />} />
-      <Route path="/projects" element={<ProjectsPage />} />
-      <Route path="/events" element={<EventsPage />} />
-      <Route path="/members" element={<MembersPage />} />
-      <Route path="/ranks" element={<RanksPage />} />
-      <Route path="/join" element={<JoinPage />} />
-      <Route path="/my-base" element={<MyBasePage />} />
-      <Route path="*" element={<Navigate to={passwordRecoveryMode ? '/join' : '/'} replace />} />
-    </Routes>
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/guild-hall" element={<GuildHallPage />} />
+        <Route path="/quests" element={<QuestsPage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/events" element={<EventsPage />} />
+        <Route path="/members" element={<MembersPage />} />
+        <Route path="/ranks" element={<RanksPage />} />
+        <Route path="/join" element={<JoinPage />} />
+        <Route path="/my-base" element={<MyBasePage />} />
+        <Route path="*" element={<Navigate to={passwordRecoveryMode ? '/join' : '/'} replace />} />
+      </Routes>
+    </Suspense>
   );
 };
 
 export function App() {
   return (
-    <GuildProvider>
-      <HashRouter>
-        <ScrollToTop />
-        <Layout>
-          <AppRoutes />
-        </Layout>
-      </HashRouter>
-    </GuildProvider>
+    <AppErrorBoundary>
+      <GuildProvider>
+        <HashRouter>
+          <ScrollToTop />
+          <Layout>
+            <AppRoutes />
+          </Layout>
+        </HashRouter>
+      </GuildProvider>
+    </AppErrorBoundary>
   );
 }
 

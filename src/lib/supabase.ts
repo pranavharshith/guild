@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { isValidSupabaseUrl } from './security';
 
 const RUNTIME_CFG_KEY = 'guild_base_supabase_cfg_v1';
 
@@ -7,11 +8,22 @@ export interface SupabaseRuntimeConfig {
   anonKey: string;
 }
 
+export function isEnvSupabaseConfigured(): boolean {
+  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+  return Boolean(
+    envUrl &&
+      envKey &&
+      !envUrl.includes('your-project-ref') &&
+      isValidSupabaseUrl(envUrl.trim()),
+  );
+}
+
 export function getSupabaseConfig(): SupabaseRuntimeConfig | null {
   const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-  if (envUrl && envKey && !envUrl.includes('your-project-ref')) {
+  if (envUrl && envKey && !envUrl.includes('your-project-ref') && isValidSupabaseUrl(envUrl.trim())) {
     return { url: envUrl.trim(), anonKey: envKey.trim() };
   }
 
@@ -19,7 +31,7 @@ export function getSupabaseConfig(): SupabaseRuntimeConfig | null {
     const raw = localStorage.getItem(RUNTIME_CFG_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as SupabaseRuntimeConfig;
-      if (parsed?.url && parsed?.anonKey) {
+      if (parsed?.url && parsed?.anonKey && isValidSupabaseUrl(parsed.url.trim())) {
         return { url: parsed.url.trim(), anonKey: parsed.anonKey.trim() };
       }
     }
@@ -34,7 +46,7 @@ export function saveSupabaseConfig(cfg: SupabaseRuntimeConfig | null): void {
   try {
     if (!cfg || !cfg.url.trim() || !cfg.anonKey.trim()) {
       localStorage.removeItem(RUNTIME_CFG_KEY);
-    } else {
+    } else if (isValidSupabaseUrl(cfg.url.trim())) {
       localStorage.setItem(
         RUNTIME_CFG_KEY,
         JSON.stringify({ url: cfg.url.trim(), anonKey: cfg.anonKey.trim() }),
@@ -59,6 +71,12 @@ export function getSupabaseClient(): SupabaseClient | null {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+    realtime: {
+      params: {
+        eventsPerSecond: 10,
+      },
     },
   });
   cachedKey = signature;

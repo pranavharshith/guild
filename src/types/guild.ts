@@ -53,6 +53,7 @@ export interface ProjectTask {
 
 export interface ProjectMilestone {
   id: string;
+  dbId?: string;
   title: string;
   dueDate: string;
   done: boolean;
@@ -71,6 +72,7 @@ export interface ProjectApplication {
 
 export interface ProjectUpdate {
   id: string;
+  dbId?: string;
   author: string;
   text: string;
   createdAt: string;
@@ -78,6 +80,8 @@ export interface ProjectUpdate {
 
 export interface ProjectComment {
   id: string;
+  dbId?: string;
+  authorId?: string;
   author: string;
   avatarId: string;
   countryFlag: string;
@@ -185,6 +189,7 @@ export type GuildHallTab = 'Announcements' | 'Discussions' | 'Introductions' | '
 
 export interface GuildReply {
   id: string;
+  authorId?: string;
   author: string;
   flag: string;
   avatarId: string;
@@ -195,6 +200,7 @@ export interface GuildReply {
 export interface GuildPost {
   id: string;
   dbId?: string;
+  authorId?: string;
   tab: Exclude<GuildHallTab, 'Polls' | 'Activity'>;
   author: string;
   country: string;
@@ -247,11 +253,36 @@ export interface XpTransaction {
 
 export interface ModerationReport {
   id: string;
+  dbId?: string;
   targetType: 'post' | 'comment' | 'project' | 'member';
   targetId: string;
   targetLabel: string;
   reason: string;
+  status?: 'Open' | 'Reviewed' | 'Resolved';
+  moderatorNote?: string;
   createdAt: string;
+}
+
+export interface CollaborationInvite {
+  id: string;
+  senderId: string;
+  senderUsername: string;
+  senderFlag: string;
+  senderAvatarId: string;
+  receiverId: string;
+  receiverUsername: string;
+  projectId?: string;
+  projectTitle?: string;
+  message: string;
+  status: 'Pending' | 'Accepted' | 'Declined';
+  createdAt: string;
+}
+
+export interface LiveToast {
+  id: string;
+  title: string;
+  detail: string;
+  tone: 'info' | 'success' | 'xp';
 }
 
 export interface OpenTableMatch {

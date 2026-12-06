@@ -32,9 +32,11 @@ jobs:
           npm run lint
           npm test
       - name: Build
-        env:
-          VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
-        run: npm run build
+        run: |
+          if [ -n "${{ secrets.VITE_TURNSTILE_SITE_KEY }}" ]; then
+            export VITE_TURNSTILE_SITE_KEY="${{ secrets.VITE_TURNSTILE_SITE_KEY }}"
+          fi
+          npm run build
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

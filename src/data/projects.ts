@@ -2,16 +2,14 @@ import { GuildProject } from '../types/guild';
 
 export const INITIAL_PROJECTS: GuildProject[] = [
   {
-    id: 'proj-meadow',
+    id: 'proj-solstice',
     title: 'Solstice Garden — 3D Social Space',
     tagline: 'A cozy browser-based 3D garden where guild members plant ideas together.',
     description:
       'Solstice Garden is an open-source Three.js & WebAudio sanctuary where members from around the world plant virtual trees when they ship quests, leave voice postcards, and hang out in sunlit clearings.',
     domain: 'Web',
     status: 'Open',
-    image: './images/project-meadow.jpg',
-    githubUrl: 'https://github.com/pranavharshith/guild',
-    demoUrl: 'https://pranavharshith.github.io/guild/',
+    image: './images/project-solstice.jpg',
     memberCount: 0,
     crossBorder: true,
     lookingFor: ['3D Modeler', 'React / Three.js Dev', 'Ambient Sound Designer'],
@@ -39,7 +37,6 @@ export const INITIAL_PROJECTS: GuildProject[] = [
     domain: 'Mobile',
     status: 'In Progress',
     image: './images/project-optix.jpg',
-    githubUrl: 'https://github.com/pranavharshith/guild',
     memberCount: 0,
     crossBorder: true,
     lookingFor: ['Mobile UI Designer', 'WebRTC Tester'],
@@ -66,7 +63,6 @@ export const INITIAL_PROJECTS: GuildProject[] = [
     domain: 'Game',
     status: 'Open',
     image: './images/project-interconnect.jpg',
-    githubUrl: 'https://github.com/pranavharshith/guild',
     memberCount: 0,
     crossBorder: true,
     lookingFor: ['Gameplay Programmer', 'Pixel / Vector Illustrator', 'Narrative Writer'],
@@ -90,7 +86,6 @@ export const INITIAL_PROJECTS: GuildProject[] = [
     domain: 'Game',
     status: 'In Progress',
     image: './images/project-creature.jpg',
-    githubUrl: 'https://github.com/pranavharshith/guild',
     memberCount: 0,
     crossBorder: false,
     lookingFor: ['Illustrator', 'Prompt & Lore Writer'],
