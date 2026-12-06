@@ -17,11 +17,12 @@ import { computeCollaboratorMatches, computeTimezoneOverlap, pickOpenTableMatch 
 import { GuildMember } from '../types/guild';
 import { DirectoryTreeArt, MemberAvatar } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
+import { GuildLoadingCard, GuildStarSpinner } from '../components/ui/GuildLoaders';
 import { RealtimeRoomChat } from '../components/ui/RealtimeRoomChat';
 import { downloadGuildPassportPng } from '../lib/passportExport';
 
 export const MembersPage: React.FC = () => {
-  const { currentUser, members, updateProfile, sendCollaborationInvite } = useGuild();
+  const { currentUser, initialHydrated, members, updateProfile, sendCollaborationInvite } = useGuild();
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [countryFilter, setCountryFilter] = useState(() => searchParams.get('country') || 'All');
@@ -32,6 +33,7 @@ export const MembersPage: React.FC = () => {
   const [selectedMember, setSelectedMember] = useState<GuildMember | null>(null);
   const [invitedIds, setInvitedIds] = useState<string[]>([]);
   const [inviteMessage, setInviteMessage] = useState('');
+  const [invitingMemberId, setInvitingMemberId] = useState<string | null>(null);
   const [openTableChatOpen, setOpenTableChatOpen] = useState(false);
 
   useEffect(() => {
@@ -83,10 +85,12 @@ export const MembersPage: React.FC = () => {
   }, [publicMembers, search, countryFilter, skillFilter, availableOnly, sortBy]);
 
   const handleInvite = async (member: GuildMember) => {
+    setInvitingMemberId(member.id);
     const res = await sendCollaborationInvite(
       member.id,
       inviteMessage.trim() || `Hey ${member.username}, would love to collaborate on a Guild project or quest!`,
     );
+    setInvitingMemberId(null);
     if (res.ok && !invitedIds.includes(member.id)) {
       setInvitedIds((prev) => [...prev, member.id]);
       setInviteMessage('');
@@ -109,12 +113,27 @@ export const MembersPage: React.FC = () => {
           <p className="text-base sm:text-lg font-medium text-[#475569] mt-1">
             Find your people across borders.
           </p>
-          <p className="text-xs font-bold text-[#64748B] mt-2">
-            Showing {filtered.length} public profiles across {Math.max(0, countries.length - 1)} countries
+          <p className="text-xs font-bold text-[#64748B] mt-2 inline-flex items-center gap-2">
+            {!initialHydrated ? (
+              <>
+                <GuildStarSpinner size="xs" label="Loading members" /> Syncing public member profiles...
+              </>
+            ) : (
+              `Showing ${filtered.length} public profiles across ${Math.max(0, countries.length - 1)} countries`
+            )}
           </p>
         </div>
         <DirectoryTreeArt className="w-40 h-32 sm:w-48 sm:h-36 shrink-0" />
       </div>
+
+      {!initialHydrated ? (
+        <GuildLoadingCard
+          title="Loading Member Directory..."
+          subtitle="Syncing public Guild Passports, skills, and Open Table matches."
+          progressLabel="Syncing Member Directory..."
+        />
+      ) : (
+        <>
 
       {/* Cross-Border Collaboration Engine + The Open Table */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -467,10 +486,19 @@ export const MembersPage: React.FC = () => {
                     />
                     <button
                       type="button"
+                      disabled={invitingMemberId === selectedMember.id}
                       onClick={() => void handleInvite(selectedMember)}
-                      className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-3 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                      className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-70 text-white py-3 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
                     >
-                      <UserPlus className="w-4 h-4" /> Invite to Collaborate
+                      {invitingMemberId === selectedMember.id ? (
+                        <>
+                          <GuildStarSpinner size="xs" label="Sending invite" /> Sending Invite...
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="w-4 h-4" /> Invite to Collaborate
+                        </>
+                      )}
                     </button>
                   </div>
                 )
@@ -526,6 +554,8 @@ export const MembersPage: React.FC = () => {
           </div>
         )}
       </Modal>
+        </>
+      )}
     </div>
   );
 };

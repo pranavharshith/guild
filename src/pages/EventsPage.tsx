@@ -17,6 +17,7 @@ import { useGuild } from '../context/GuildContext';
 import { generateEventIcs, generateGoogleCalendarUrl } from '../lib/guildUtils';
 import { GuildEvent } from '../types/guild';
 import { EventsCalendarArt } from '../components/illustrations/GuildArtwork';
+import { GuildLoadingCard, GuildStarSpinner } from '../components/ui/GuildLoaders';
 
 type EventsTab = 'Upcoming' | 'Past Events' | 'Global Calendar';
 
@@ -31,6 +32,7 @@ const TIMEZONE_CHOICES = [
 
 export const EventsPage: React.FC = () => {
   const {
+    initialHydrated,
     events,
     registeredEventIds,
     eventRsvpStatuses,
@@ -41,6 +43,8 @@ export const EventsPage: React.FC = () => {
   } = useGuild();
   const [activeTab, setActiveTab] = useState<EventsTab>('Upcoming');
   const [selectedTz, setSelectedTz] = useState<string>('auto');
+  const [busyEventId, setBusyEventId] = useState<string | null>(null);
+  const [busyReminderId, setBusyReminderId] = useState<string | null>(null);
 
   const detectedTz = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
@@ -165,7 +169,13 @@ export const EventsPage: React.FC = () => {
       </div>
 
       {/* Events List */}
-      {visibleEvents.length === 0 ? (
+      {!initialHydrated ? (
+        <GuildLoadingCard
+          title="Loading Guild Events..."
+          subtitle="Syncing upcoming schedules, RSVPs, and timezone calendars."
+          progressLabel="Syncing Guild Events..."
+        />
+      ) : visibleEvents.length === 0 ? (
         <div className="guild-card p-10 bg-white text-center space-y-2">
           <h2 className="font-display font-black text-xl text-[#162447]">
             No events scheduled yet
@@ -270,8 +280,13 @@ export const EventsPage: React.FC = () => {
                 {!evt.isPast && (
                   <button
                     type="button"
-                    onClick={() => void toggleEventReminder(evt.id)}
-                    className={`w-9 h-9 rounded-full border-2 flex items-center justify-center cursor-pointer transition-colors ${
+                    disabled={busyReminderId === evt.id}
+                    onClick={async () => {
+                      setBusyReminderId(evt.id);
+                      await toggleEventReminder(evt.id);
+                      setBusyReminderId(null);
+                    }}
+                    className={`w-9 h-9 rounded-full border-2 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60 ${
                       hasReminder
                         ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#D97706]'
                         : 'bg-[#F8FAFC] border-[#DCE4F0] text-[#64748B] hover:border-[#185ADB]'
@@ -279,7 +294,11 @@ export const EventsPage: React.FC = () => {
                     title={hasReminder ? 'Reminder enabled' : 'Set reminder'}
                     aria-label="Toggle event reminder"
                   >
-                    <Bell className={`w-4 h-4 ${hasReminder ? 'fill-current' : ''}`} />
+                    {busyReminderId === evt.id ? (
+                      <GuildStarSpinner size="xs" label="Updating reminder" />
+                    ) : (
+                      <Bell className={`w-4 h-4 ${hasReminder ? 'fill-current' : ''}`} />
+                    )}
                   </button>
                 )}
 
@@ -290,8 +309,13 @@ export const EventsPage: React.FC = () => {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => void toggleEventRegistration(evt.id)}
-                    className={`guild-pill-btn px-6 py-2.5 text-sm border-2 transition-all ${
+                    disabled={busyEventId === evt.id}
+                    onClick={async () => {
+                      setBusyEventId(evt.id);
+                      await toggleEventRegistration(evt.id);
+                      setBusyEventId(null);
+                    }}
+                    className={`guild-pill-btn px-6 py-2.5 text-sm border-2 transition-all disabled:opacity-70 ${
                       rsvpStatus === 'Waitlisted'
                         ? 'bg-[#FEF3C7] text-[#B45309] border-[#F59E0B]'
                         : isRegistered
@@ -301,7 +325,11 @@ export const EventsPage: React.FC = () => {
                             : 'bg-[#185ADB] hover:bg-[#0F43B0] text-white border-[#162447] shadow-[0_3px_0_0_#162447]'
                     }`}
                   >
-                    {rsvpStatus === 'Waitlisted' ? (
+                    {busyEventId === evt.id ? (
+                      <>
+                        <GuildStarSpinner size="xs" label="Updating RSVP" /> Updating RSVP...
+                      </>
+                    ) : rsvpStatus === 'Waitlisted' ? (
                       <>
                         <Hourglass className="w-4 h-4" /> Waitlisted
                       </>

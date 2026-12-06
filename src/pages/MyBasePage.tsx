@@ -27,6 +27,7 @@ import { computeProfileCompletion } from '../lib/guildUtils';
 import { downloadGuildPassportPng } from '../lib/passportExport';
 import { isEnvSupabaseConfigured } from '../lib/supabase';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
+import { GuildLoadingCard, GuildProgressBar, GuildStarSpinner } from '../components/ui/GuildLoaders';
 
 type BaseTab =
   | 'dashboard'
@@ -86,6 +87,8 @@ export const MyBasePage: React.FC = () => {
   const [sbKeyInput, setSbKeyInput] = useState('');
   const [sbStatusMsg, setSbStatusMsg] = useState('');
   const [showAdvancedBackend, setShowAdvancedBackend] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [connectingBackend, setConnectingBackend] = useState(false);
   const envConfigured = isEnvSupabaseConfigured();
   const isModerator = currentUser?.role === 'moderator' || currentUser?.role === 'council';
   const incomingInvites = collaborationInvites.filter(
@@ -106,17 +109,11 @@ export const MyBasePage: React.FC = () => {
 
   if (authLoading && !currentUser) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <div className="guild-card p-8 bg-white space-y-3">
-          <div className="w-9 h-9 mx-auto rounded-full border-4 border-[#185ADB] border-t-transparent animate-spin" />
-          <h1 className="font-display font-black text-2xl text-[#162447]">
-            Loading your Guild Passport...
-          </h1>
-          <p className="text-sm text-[#475569]">
-            Restoring your verified profile, quests, projects, and XP ledger.
-          </p>
-        </div>
-      </div>
+      <GuildLoadingCard
+        title="Loading your Guild Passport..."
+        subtitle="Restoring your verified profile, quests, projects, and XP ledger."
+        progressLabel="Syncing Guild Passport..."
+      />
     );
   }
 
@@ -188,6 +185,8 @@ export const MyBasePage: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
+    setSavingProfile(true);
     const countryObj = COUNTRIES_LIST.find((c) => c.name === countryDraft);
     const res = await updateProfile({
       displayName: displayNameDraft.trim() || currentUser.username,
@@ -204,6 +203,7 @@ export const MyBasePage: React.FC = () => {
       country: countryDraft,
       flag: countryObj?.flag ?? currentUser.flag,
     });
+    setSavingProfile(false);
     if (res.ok) {
       setSavedToast(true);
       setTimeout(() => setSavedToast(false), 2500);
@@ -212,7 +212,10 @@ export const MyBasePage: React.FC = () => {
 
   const handleConnectSupabase = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (connectingBackend) return;
+    setConnectingBackend(true);
     const ok = await connectSupabase(sbUrlInput, sbKeyInput);
+    setConnectingBackend(false);
     setSbStatusMsg(
       ok
         ? 'Connected! Supabase client initialized cleanly.'
@@ -311,20 +314,14 @@ export const MyBasePage: React.FC = () => {
                 </div>
 
                 <div className="mt-5">
-                  <div className="w-full h-3.5 rounded-full bg-[#E9F2FF] border border-[#CFE0F7] overflow-hidden">
-                    <div
-                      className="h-full bg-[#185ADB] rounded-full transition-all duration-500"
-                      style={{ width: `${xpPct}%` }}
-                    />
-                  </div>
-                  <div className="mt-1.5 flex items-center justify-between text-xs font-bold text-[#64748B]">
-                    <span>{currentUser.xp.toLocaleString()} XP</span>
-                    <span>
-                      {nextRank
+                  <GuildProgressBar
+                    value={xpPct}
+                    label={`${currentUser.xp.toLocaleString()} XP · ${
+                      nextRank
                         ? `${nextRank.minXp.toLocaleString()} XP to ${nextRank.name}`
-                        : 'Guild Legend Summit'}
-                    </span>
-                  </div>
+                        : 'Guild Legend Summit'
+                    }`}
+                  />
                 </div>
               </div>
 
@@ -890,9 +887,16 @@ export const MyBasePage: React.FC = () => {
               <div className="flex items-center gap-3">
                 <button
                   type="submit"
-                  className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                  disabled={savingProfile}
+                  className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447] disabled:opacity-70"
                 >
-                  Save Profile
+                  {savingProfile ? (
+                    <>
+                      <GuildStarSpinner size="xs" label="Saving Profile" /> Saving Profile...
+                    </>
+                  ) : (
+                    'Save Profile'
+                  )}
                 </button>
                 {savedToast && (
                   <span className="text-xs font-extrabold text-[#16A34A]">
@@ -1018,9 +1022,16 @@ export const MyBasePage: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="submit"
-                          className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
+                          disabled={connectingBackend}
+                          className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447] disabled:opacity-70"
                         >
-                          Connect Supabase
+                          {connectingBackend ? (
+                            <>
+                              <GuildStarSpinner size="xs" label="Connecting" /> Connecting...
+                            </>
+                          ) : (
+                            'Connect Supabase'
+                          )}
                         </button>
                         {supabaseConnected && !envConfigured && (
                           <button

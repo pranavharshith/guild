@@ -20,6 +20,7 @@ import {
 import { useGuild } from '../context/GuildContext';
 import { GuildProject, ProjectStatus } from '../types/guild';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
+import { GuildLoadingCard, GuildStarSpinner } from '../components/ui/GuildLoaders';
 import { Modal } from '../components/ui/Modal';
 import { RealtimeRoomChat } from '../components/ui/RealtimeRoomChat';
 import { fetchGithubRepoStats, GithubRepoStats } from '../lib/github';
@@ -43,6 +44,7 @@ type WorkspaceTab = 'tasks' | 'milestones' | 'team' | 'discussion' | 'warroom';
 export const ProjectsPage: React.FC = () => {
   const {
     currentUser,
+    initialHydrated,
     projects,
     joinedProjectIds,
     joinProject,
@@ -83,6 +85,7 @@ export const ProjectsPage: React.FC = () => {
   const [newLookingFor, setNewLookingFor] = useState('Frontend Dev, Designer');
   const [newGithubUrl, setNewGithubUrl] = useState('');
   const [newCrossBorder, setNewCrossBorder] = useState(true);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const filteredProjects = projects.filter((p) => {
     if (activeStatus !== 'All Projects' && p.status !== activeStatus) return false;
@@ -112,7 +115,8 @@ export const ProjectsPage: React.FC = () => {
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newTagline.trim()) return;
+    if (!newTitle.trim() || !newTagline.trim() || busyAction) return;
+    setBusyAction('create');
     await createProject({
       title: newTitle,
       tagline: newTagline,
@@ -125,6 +129,7 @@ export const ProjectsPage: React.FC = () => {
       githubUrl: newGithubUrl,
       crossBorder: newCrossBorder,
     });
+    setBusyAction(null);
     setNewTitle('');
     setNewTagline('');
     setNewDescription('');
@@ -134,37 +139,47 @@ export const ProjectsPage: React.FC = () => {
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeProject || !commentText.trim()) return;
+    if (!activeProject || !commentText.trim() || busyAction) return;
+    setBusyAction('comment');
     await addProjectComment(activeProject.id, commentText);
+    setBusyAction(null);
     setCommentText('');
   };
 
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeProject || !newTaskTitle.trim()) return;
+    if (!activeProject || !newTaskTitle.trim() || busyAction) return;
+    setBusyAction('task');
     await addProjectTask(activeProject.id, newTaskTitle);
+    setBusyAction(null);
     setNewTaskTitle('');
   };
 
   const handleAddMilestone = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeProject || !newMilestoneTitle.trim()) return;
+    if (!activeProject || !newMilestoneTitle.trim() || busyAction) return;
+    setBusyAction('milestone');
     await addProjectMilestone(activeProject.id, newMilestoneTitle, newMilestoneDue || 'TBD');
+    setBusyAction(null);
     setNewMilestoneTitle('');
     setNewMilestoneDue('');
   };
 
   const handleAddUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeProject || !newUpdateText.trim()) return;
+    if (!activeProject || !newUpdateText.trim() || busyAction) return;
+    setBusyAction('update');
     await addProjectUpdate(activeProject.id, newUpdateText);
+    setBusyAction(null);
     setNewUpdateText('');
   };
 
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeProject || !applyPitch.trim()) return;
+    if (!activeProject || !applyPitch.trim() || busyAction) return;
+    setBusyAction('apply');
     await applyToProject(activeProject.id, applyRole, applyPitch);
+    setBusyAction(null);
     setApplyPitch('');
     setApplySent(true);
   };
@@ -242,7 +257,13 @@ export const ProjectsPage: React.FC = () => {
       </div>
 
       {/* 2-Column Project Cards Grid */}
-      {filteredProjects.length === 0 ? (
+      {!initialHydrated ? (
+        <GuildLoadingCard
+          title="Loading Guild Projects..."
+          subtitle="Syncing active builds, milestones, tasks, and open collaborator roles."
+          progressLabel="Syncing Guild Projects..."
+        />
+      ) : filteredProjects.length === 0 ? (
         <div className="guild-card p-10 bg-white text-center space-y-3">
           <h2 className="font-display font-black text-xl text-[#162447]">
             No projects launched yet
@@ -506,9 +527,16 @@ export const ProjectsPage: React.FC = () => {
                   />
                   <button
                     type="submit"
-                    className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
+                    disabled={busyAction === 'task'}
+                    className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447] disabled:opacity-70"
                   >
-                    + Add Task
+                    {busyAction === 'task' ? (
+                      <>
+                        <GuildStarSpinner size="xs" label="Adding task" /> Adding...
+                      </>
+                    ) : (
+                      '+ Add Task'
+                    )}
                   </button>
                 </form>
               </div>
@@ -557,9 +585,16 @@ export const ProjectsPage: React.FC = () => {
                     />
                     <button
                       type="submit"
-                      className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
+                      disabled={busyAction === 'milestone'}
+                      className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447] disabled:opacity-70"
                     >
-                      + Milestone
+                      {busyAction === 'milestone' ? (
+                        <>
+                          <GuildStarSpinner size="xs" label="Adding milestone" /> Adding...
+                        </>
+                      ) : (
+                        '+ Milestone'
+                      )}
                     </button>
                   </form>
                 </div>
@@ -590,9 +625,16 @@ export const ProjectsPage: React.FC = () => {
                     />
                     <button
                       type="submit"
-                      className="guild-pill-btn bg-[#FF7A1A] text-white px-4 py-2 text-xs border border-[#162447]"
+                      disabled={busyAction === 'update'}
+                      className="guild-pill-btn bg-[#FF7A1A] text-white px-4 py-2 text-xs border border-[#162447] disabled:opacity-70"
                     >
-                      Post Update
+                      {busyAction === 'update' ? (
+                        <>
+                          <GuildStarSpinner size="xs" label="Posting update" /> Posting...
+                        </>
+                      ) : (
+                        'Post Update'
+                      )}
                     </button>
                   </form>
                 </div>
@@ -623,19 +665,41 @@ export const ProjectsPage: React.FC = () => {
                   {!joinedProjectIds.includes(activeProject.id) && !myPendingApp && (
                     <button
                       type="button"
-                      onClick={() => void joinProject(activeProject.id)}
-                      className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border-2 border-[#162447] shrink-0"
+                      disabled={busyAction === 'join'}
+                      onClick={async () => {
+                        setBusyAction('join');
+                        await joinProject(activeProject.id);
+                        setBusyAction(null);
+                      }}
+                      className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border-2 border-[#162447] shrink-0 disabled:opacity-70"
                     >
-                      Quick Join
+                      {busyAction === 'join' ? (
+                        <>
+                          <GuildStarSpinner size="xs" label="Joining" /> Joining...
+                        </>
+                      ) : (
+                        'Quick Join'
+                      )}
                     </button>
                   )}
                   {myPendingApp && (
                     <button
                       type="button"
-                      onClick={() => void withdrawProjectApplication(activeProject.id)}
-                      className="guild-pill-btn bg-white text-[#B91C1C] px-4 py-2 text-xs border-2 border-[#FCA5A5] shrink-0"
+                      disabled={busyAction === 'withdraw'}
+                      onClick={async () => {
+                        setBusyAction('withdraw');
+                        await withdrawProjectApplication(activeProject.id);
+                        setBusyAction(null);
+                      }}
+                      className="guild-pill-btn bg-white text-[#B91C1C] px-4 py-2 text-xs border-2 border-[#FCA5A5] shrink-0 disabled:opacity-70"
                     >
-                      Withdraw Pending
+                      {busyAction === 'withdraw' ? (
+                        <>
+                          <GuildStarSpinner size="xs" label="Withdrawing" /> Withdrawing...
+                        </>
+                      ) : (
+                        'Withdraw Pending'
+                      )}
                     </button>
                   )}
                 </div>
@@ -723,9 +787,16 @@ export const ProjectsPage: React.FC = () => {
                       )}
                       <button
                         type="submit"
-                        className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447]"
+                        disabled={busyAction === 'apply'}
+                        className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border border-[#162447] disabled:opacity-70"
                       >
-                        Send Application
+                        {busyAction === 'apply' ? (
+                          <>
+                            <GuildStarSpinner size="xs" label="Sending application" /> Sending...
+                          </>
+                        ) : (
+                          'Send Application'
+                        )}
                       </button>
                     </div>
                   </form>
@@ -767,9 +838,18 @@ export const ProjectsPage: React.FC = () => {
                   />
                   <button
                     type="submit"
-                    className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2.5 text-sm border-2 border-[#162447]"
+                    disabled={busyAction === 'comment'}
+                    className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2.5 text-sm border-2 border-[#162447] disabled:opacity-70"
                   >
-                    <Send className="w-4 h-4" /> Send
+                    {busyAction === 'comment' ? (
+                      <>
+                        <GuildStarSpinner size="xs" label="Sending comment" /> Sending...
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" /> Send
+                      </>
+                    )}
                   </button>
                 </form>
               </div>
@@ -887,9 +967,16 @@ export const ProjectsPage: React.FC = () => {
             </button>
             <button
               type="submit"
-              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+              disabled={busyAction === 'create'}
+              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447] disabled:opacity-70"
             >
-              Publish Project
+              {busyAction === 'create' ? (
+                <>
+                  <GuildStarSpinner size="xs" label="Publishing Project" /> Publishing...
+                </>
+              ) : (
+                'Publish Project'
+              )}
             </button>
           </div>
         </form>

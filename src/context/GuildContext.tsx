@@ -162,6 +162,9 @@ interface GuildContextValue extends GuildState {
   supabaseUrl: string | null;
   authUserId: string | null;
   authLoading: boolean;
+  isHydrating: boolean;
+  initialHydrated: boolean;
+  activeActionLabel: string | null;
   isOnline: boolean;
   onlineCount: number;
   onlineMembers: OnlineExplorer[];
@@ -276,6 +279,21 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.location.search.includes('code=')),
   );
   const [lastError, setLastError] = useState<string | null>(null);
+  const [activeActionStack, setActiveActionStack] = useState<{ id: string; label: string }[]>([]);
+  const [isHydrating, setIsHydrating] = useState<boolean>(false);
+  const [initialHydrated, setInitialHydrated] = useState<boolean>(() => !Boolean(getSupabaseConfig()));
+  const activeActionLabel =
+    activeActionStack.length > 0 ? activeActionStack[activeActionStack.length - 1].label : null;
+
+  const runTrackedAction = useCallback(async <T,>(label: string, fn: () => Promise<T>): Promise<T> => {
+    const id = `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setActiveActionStack((prev) => [...prev, { id, label }]);
+    try {
+      return await fn();
+    } finally {
+      setActiveActionStack((prev) => prev.filter((item) => item.id !== id));
+    }
+  }, []);
 
   const hydrateTimerRef = useRef<number | null>(null);
   const hydrateInFlightRef = useRef<Promise<void> | null>(null);
@@ -321,7 +339,11 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const hydrateFromSupabase = useCallback(async (userId: string | null, userEmail?: string) => {
     const sb = getSupabaseClient();
-    if (!sb) return;
+    if (!sb) {
+      setInitialHydrated(true);
+      setIsHydrating(false);
+      return;
+    }
 
     const runHydrate = async () => {
       const [
@@ -969,8 +991,11 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     };
 
+    setIsHydrating(true);
     const p = executeLoop(userId, userEmail).finally(() => {
       hydrateInFlightRef.current = null;
+      setIsHydrating(false);
+      setInitialHydrated(true);
     });
     hydrateInFlightRef.current = p;
     await p;
@@ -1195,28 +1220,30 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const clearError = () => setLastError(null);
 
-  const connectSupabase = async (url: string, anonKey: string): Promise<boolean> => {
-    try {
-      saveSupabaseConfig({ url, anonKey });
-      const client = getSupabaseClient();
-      if (!client) {
-        setSupabaseConnected(false);
+  const connectSupabase = async (url: string, anonKey: string): Promise<boolean> =>
+    runTrackedAction('Connecting to Supabase...', async () => {
+      try {
+        saveSupabaseConfig({ url, anonKey });
+        const client = getSupabaseClient();
+        if (!client) {
+          setSupabaseConnected(false);
+          return false;
+        }
+        const { error } = await client.from('achievements').select('id').limit(1);
+        if (error && error.code !== 'PGRST116') {
+          setLastError(`Connected URL, but schema check returned: ${error.message}`);
+        } else {
+          setLastError(null);
+        }
+        setSupabaseConnected(true);
+        setSupabaseUrl(url.trim());
+        await hydrateFromSupabase(authUserIdRef.current, authUserEmailRef.current);
+        return true;
+      } catch (err) {
+        setLastError(String(err));
         return false;
       }
-      const { error } = await client.from('achievements').select('id').limit(1);
-      if (error && error.code !== 'PGRST116') {
-        setLastError(`Connected URL, but schema check returned: ${error.message}`);
-      } else {
-        setLastError(null);
-      }
-      setSupabaseConnected(true);
-      setSupabaseUrl(url.trim());
-      return true;
-    } catch (err) {
-      setLastError(String(err));
-      return false;
-    }
-  };
+    });
 
   const disconnectSupabase = () => {
     saveSupabaseConfig(null);
@@ -1225,1119 +1252,1158 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setAuthUserId(null);
   };
 
-  const joinGuild = async (payload: JoinPayload): Promise<JoinResult> => {
-    const cleanUsername = sanitizePlainText(payload.username, 32);
-    if (cleanUsername.length < 2) {
-      const msg = 'Username must be at least 2 characters.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
+  const joinGuild = async (payload: JoinPayload): Promise<JoinResult> =>
+    runTrackedAction('Creating your Guild Passport...', async () => {
+      const cleanUsername = sanitizePlainText(payload.username, 32);
+      if (cleanUsername.length < 2) {
+        const msg = 'Username must be at least 2 characters.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
 
-    const sb = getSupabaseClient();
-    if (!sb) {
-      const msg = 'Supabase connection is required for account registration.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
+      const sb = getSupabaseClient();
+      if (!sb) {
+        const msg = 'Supabase connection is required for account registration.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
 
-    const pw = payload.password || '';
-    const strongPw =
-      pw.length >= 12 &&
-      /[a-z]/.test(pw) &&
-      /[A-Z]/.test(pw) &&
-      /[0-9]/.test(pw) &&
-      /[^A-Za-z0-9]/.test(pw);
-    if (!strongPw) {
-      const msg =
-        'Password must be at least 12 characters and include uppercase, lowercase, a number, and a special character.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
+      const pw = payload.password || '';
+      const strongPw =
+        pw.length >= 12 &&
+        /[a-z]/.test(pw) &&
+        /[A-Z]/.test(pw) &&
+        /[0-9]/.test(pw) &&
+        /[^A-Za-z0-9]/.test(pw);
+      if (!strongPw) {
+        const msg =
+          'Password must be at least 12 characters and include uppercase, lowercase, a number, and a special character.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
 
-    const authRedirectUrl = getGuildAuthRedirectUrl();
-    const { data, error } = await sb.auth.signUp({
-      email: payload.email.trim(),
-      password: pw,
-      options: {
-        emailRedirectTo: authRedirectUrl,
-        captchaToken: payload.captchaToken,
-        data: {
-          username: cleanUsername,
-          country: payload.country,
-          flag: payload.flag,
-          avatar_id: payload.avatarId || 'pranav',
-          skills: payload.skills.slice(0, 10),
-          interests: payload.interests.slice(0, 10),
-          languages: (payload.languages ?? ['English']).slice(0, 8),
-          is_public: payload.isPublic ?? true,
+      const authRedirectUrl = getGuildAuthRedirectUrl();
+      const { data, error } = await sb.auth.signUp({
+        email: payload.email.trim(),
+        password: pw,
+        options: {
+          emailRedirectTo: authRedirectUrl,
+          captchaToken: payload.captchaToken,
+          data: {
+            username: cleanUsername,
+            country: payload.country,
+            flag: payload.flag,
+            avatar_id: payload.avatarId || 'pranav',
+            skills: payload.skills.slice(0, 10),
+            interests: payload.interests.slice(0, 10),
+            languages: (payload.languages ?? ['English']).slice(0, 8),
+            is_public: payload.isPublic ?? true,
+          },
         },
-      },
-    });
-
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
-    }
-
-    if (data.user && (!data.user.identities || data.user.identities.length === 0)) {
-      const msg =
-        'An account with this email already exists. Please Sign In or use Forgot Password to set a new password.';
-      setLastError(msg);
-      return { ok: false, existingAccount: true, error: msg };
-    }
-
-    if (!data.session) {
-      return { ok: true, needsEmailConfirmation: true };
-    }
-
-    if (data.user) {
-      setActiveUserId(data.user.id, data.user.email ?? undefined);
-      await sb.rpc('ensure_guild_profile', {
-        p_username: cleanUsername,
-        p_country: payload.country,
-        p_flag: payload.flag,
-        p_avatar: payload.avatarId || 'pranav',
       });
-      await sb
-        .from('profiles')
-        .update({
-          skills: payload.skills.slice(0, 10),
-          interests: payload.interests.slice(0, 10),
-          languages: (payload.languages ?? ['English']).slice(0, 8),
-          is_public: payload.isPublic ?? true,
-        })
-        .eq('id', data.user.id);
 
-      await hydrateFromSupabase(data.user.id, data.user.email ?? undefined);
-      setLastError(null);
-      return { ok: true };
-    }
+      if (error) {
+        setLastError(error.message);
+        return { ok: false, error: error.message };
+      }
 
-    return { ok: false, error: 'Registration did not return a user record.' };
-  };
+      if (data.user && (!data.user.identities || data.user.identities.length === 0)) {
+        const msg =
+          'An account with this email already exists. Please Sign In or use Forgot Password to set a new password.';
+        setLastError(msg);
+        return { ok: false, existingAccount: true, error: msg };
+      }
+
+      if (!data.session) {
+        return { ok: true, needsEmailConfirmation: true };
+      }
+
+      if (data.user) {
+        setActiveUserId(data.user.id, data.user.email ?? undefined);
+        await sb.rpc('ensure_guild_profile', {
+          p_username: cleanUsername,
+          p_country: payload.country,
+          p_flag: payload.flag,
+          p_avatar: payload.avatarId || 'pranav',
+        });
+        await sb
+          .from('profiles')
+          .update({
+            skills: payload.skills.slice(0, 10),
+            interests: payload.interests.slice(0, 10),
+            languages: (payload.languages ?? ['English']).slice(0, 8),
+            is_public: payload.isPublic ?? true,
+          })
+          .eq('id', data.user.id);
+
+        await hydrateFromSupabase(data.user.id, data.user.email ?? undefined);
+        setLastError(null);
+        return { ok: true };
+      }
+
+      return { ok: false, error: 'Registration did not return a user record.' };
+    });
 
   const resendConfirmationEmail = async (
     email: string,
     captchaToken?: string,
-  ): Promise<ResetResult> => {
-    const sb = getSupabaseClient();
-    if (!sb) {
-      return { ok: false, error: 'Supabase connection is required.' };
-    }
-    const cleanEmail = email.trim();
-    if (!cleanEmail.includes('@')) {
-      return { ok: false, error: 'Please enter a valid email address.' };
-    }
-    const { error } = await sb.auth.resend({
-      type: 'signup',
-      email: cleanEmail,
-      options: {
-        emailRedirectTo: getGuildAuthRedirectUrl(),
-        captchaToken,
-      },
+  ): Promise<ResetResult> =>
+    runTrackedAction('Resending verification email...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb) {
+        return { ok: false, error: 'Supabase connection is required.' };
+      }
+      const cleanEmail = email.trim();
+      if (!cleanEmail.includes('@')) {
+        return { ok: false, error: 'Please enter a valid email address.' };
+      }
+      const { error } = await sb.auth.resend({
+        type: 'signup',
+        email: cleanEmail,
+        options: {
+          emailRedirectTo: getGuildAuthRedirectUrl(),
+          captchaToken,
+        },
+      });
+      if (error) {
+        setLastError(error.message);
+        return { ok: false, error: error.message };
+      }
+      setLastError(null);
+      return { ok: true };
     });
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
-    }
-    setLastError(null);
-    return { ok: true };
-  };
 
   const loginDemoUser = async (
     email: string,
     password: string,
     captchaToken?: string,
-  ): Promise<LoginResult> => {
-    const sb = getSupabaseClient();
-    if (!sb) {
-      const msg = 'Supabase connection is required to sign in.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
-    if (!email.trim() || !password) {
-      const msg = 'Please enter your email address and password.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
+  ): Promise<LoginResult> =>
+    runTrackedAction('Signing in to Guild Base...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb) {
+        const msg = 'Supabase connection is required to sign in.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+      if (!email.trim() || !password) {
+        const msg = 'Please enter your email address and password.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
 
-    const { data, error } = await sb.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-      options: { captchaToken },
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+        options: { captchaToken },
+      });
+      if (error) {
+        const friendly =
+          error.message === 'Invalid login credentials'
+            ? 'Invalid email or password. Double-check your password or click "Forgot password?" to reset it.'
+            : error.message;
+        setLastError(friendly);
+        return { ok: false, error: friendly };
+      }
+      if (data.user) {
+        setActiveUserId(data.user.id, data.user.email ?? undefined);
+        await hydrateFromSupabase(data.user.id, data.user.email ?? undefined);
+        setLastError(null);
+        return { ok: true };
+      }
+      return { ok: false, error: 'Sign-in failed.' };
     });
-    if (error) {
-      const friendly =
-        error.message === 'Invalid login credentials'
-          ? 'Invalid email or password. Double-check your password or click "Forgot password?" to reset it.'
-          : error.message;
-      setLastError(friendly);
-      return { ok: false, error: friendly };
-    }
-    if (data.user) {
-      setActiveUserId(data.user.id, data.user.email ?? undefined);
-      await hydrateFromSupabase(data.user.id, data.user.email ?? undefined);
-      setLastError(null);
-      return { ok: true };
-    }
-    return { ok: false, error: 'Sign-in failed.' };
-  };
 
-  const signInWithOAuth = async (provider: 'github' | 'google'): Promise<LoginResult> => {
-    const sb = getSupabaseClient();
-    if (!sb) {
-      const msg = 'Supabase connection is required for OAuth sign-in.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
-    const { error } = await sb.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: getGuildAuthRedirectUrl(),
-      },
-    });
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
-    }
-    return { ok: true };
-  };
-
-  const requestPasswordReset = async (
-    email: string,
-    captchaToken?: string,
-  ): Promise<ResetResult> => {
-    const sb = getSupabaseClient();
-    if (!sb) {
-      const msg = 'Supabase connection is required to reset your password.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
-    if (!email.trim().includes('@')) {
-      const msg = 'Please enter a valid email address.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
-    const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: getGuildAuthRedirectUrl(),
-      captchaToken,
-    });
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
-    }
-    setLastError(null);
-    return { ok: true };
-  };
-
-  const completePasswordReset = async (newPassword: string): Promise<ResetResult> => {
-    const sb = getSupabaseClient();
-    if (!sb) {
-      return { ok: false, error: 'Supabase connection is required.' };
-    }
-    const strongPw =
-      newPassword.length >= 12 &&
-      /[a-z]/.test(newPassword) &&
-      /[A-Z]/.test(newPassword) &&
-      /[0-9]/.test(newPassword) &&
-      /[^A-Za-z0-9]/.test(newPassword);
-    if (!strongPw) {
-      const msg =
-        'Password must be at least 12 characters and include uppercase, lowercase, a number, and a special character.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
-    const { data, error } = await sb.auth.updateUser({ password: newPassword });
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
-    }
-    setPasswordRecoveryMode(false);
-    const uid = data.user?.id ?? authUserIdRef.current;
-    if (uid) {
-      setActiveUserId(uid, data.user?.email ?? undefined);
-      await sb.rpc('ensure_guild_profile');
-      await hydrateFromSupabase(uid, data.user?.email ?? undefined);
-    }
-    setLastError(null);
-    return { ok: true };
-  };
-
-  const logout = async () => {
-    const sb = getSupabaseClient();
-    if (sb) await sb.auth.signOut();
-    setPasswordRecoveryMode(false);
-    setActiveUserId(null);
-    await hydrateFromSupabase(null);
-  };
-
-  const updateProfile = async (
-    patch: Partial<UserProfile>,
-  ): Promise<{ ok: boolean; error?: string }> => {
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId) {
-      const msg = 'Please sign in to update your profile.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
-
-    const dbPatch: Record<string, unknown> = {};
-    if (patch.displayName !== undefined) dbPatch.display_name = sanitizePlainText(patch.displayName, 60);
-    if (patch.country !== undefined) dbPatch.country = sanitizePlainText(patch.country, 60);
-    if (patch.flag !== undefined) dbPatch.flag = patch.flag;
-    if (patch.avatarId !== undefined) dbPatch.avatar_id = sanitizePlainText(patch.avatarId, 32);
-    if (patch.bio !== undefined) dbPatch.bio = sanitizePlainText(patch.bio, 600);
-    if (patch.skills !== undefined) dbPatch.skills = patch.skills.slice(0, 12);
-    if (patch.interests !== undefined) dbPatch.interests = patch.interests.slice(0, 12);
-    if (patch.languages !== undefined) dbPatch.languages = patch.languages.slice(0, 8);
-    if (patch.availableForTeam !== undefined) dbPatch.available_for_team = patch.availableForTeam;
-    if (patch.isPublic !== undefined) dbPatch.is_public = patch.isPublic;
-    if (patch.openTableOptedIn !== undefined) dbPatch.open_table_opted_in = patch.openTableOptedIn;
-
-    if (Object.keys(dbPatch).length > 0) {
-      const { error } = await sb.from('profiles').update(dbPatch).eq('id', authUserId);
+  const signInWithOAuth = async (provider: 'github' | 'google'): Promise<LoginResult> =>
+    runTrackedAction(`Connecting ${provider} sign-in...`, async () => {
+      const sb = getSupabaseClient();
+      if (!sb) {
+        const msg = 'Supabase connection is required for OAuth sign-in.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+      const { error } = await sb.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: getGuildAuthRedirectUrl(),
+        },
+      });
       if (error) {
         setLastError(error.message);
         return { ok: false, error: error.message };
       }
+      return { ok: true };
+    });
+
+  const requestPasswordReset = async (
+    email: string,
+    captchaToken?: string,
+  ): Promise<ResetResult> =>
+    runTrackedAction('Sending password reset link...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb) {
+        const msg = 'Supabase connection is required to reset your password.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+      if (!email.trim().includes('@')) {
+        const msg = 'Please enter a valid email address.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+      const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: getGuildAuthRedirectUrl(),
+        captchaToken,
+      });
+      if (error) {
+        setLastError(error.message);
+        return { ok: false, error: error.message };
+      }
+      setLastError(null);
+      return { ok: true };
+    });
+
+  const completePasswordReset = async (newPassword: string): Promise<ResetResult> =>
+    runTrackedAction('Saving your new password...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb) {
+        return { ok: false, error: 'Supabase connection is required.' };
+      }
+      const strongPw =
+        newPassword.length >= 12 &&
+        /[a-z]/.test(newPassword) &&
+        /[A-Z]/.test(newPassword) &&
+        /[0-9]/.test(newPassword) &&
+        /[^A-Za-z0-9]/.test(newPassword);
+      if (!strongPw) {
+        const msg =
+          'Password must be at least 12 characters and include uppercase, lowercase, a number, and a special character.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+      const { data, error } = await sb.auth.updateUser({ password: newPassword });
+      if (error) {
+        setLastError(error.message);
+        return { ok: false, error: error.message };
+      }
+      setPasswordRecoveryMode(false);
+      const uid = data.user?.id ?? authUserIdRef.current;
+      if (uid) {
+        setActiveUserId(uid, data.user?.email ?? undefined);
+        await sb.rpc('ensure_guild_profile');
+        await hydrateFromSupabase(uid, data.user?.email ?? undefined);
+      }
+      setLastError(null);
+      return { ok: true };
+    });
+
+  const logout = async () =>
+    runTrackedAction('Signing out...', async () => {
+      const sb = getSupabaseClient();
+      if (sb) await sb.auth.signOut();
+      setPasswordRecoveryMode(false);
+      setActiveUserId(null);
+      await hydrateFromSupabase(null);
+    });
+
+  const updateProfile = async (
+    patch: Partial<UserProfile>,
+  ): Promise<{ ok: boolean; error?: string }> =>
+    runTrackedAction('Saving profile changes...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId) {
+        const msg = 'Please sign in to update your profile.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+
+      const dbPatch: Record<string, unknown> = {};
+      if (patch.displayName !== undefined) dbPatch.display_name = sanitizePlainText(patch.displayName, 60);
+      if (patch.country !== undefined) dbPatch.country = sanitizePlainText(patch.country, 60);
+      if (patch.flag !== undefined) dbPatch.flag = patch.flag;
+      if (patch.avatarId !== undefined) dbPatch.avatar_id = sanitizePlainText(patch.avatarId, 32);
+      if (patch.bio !== undefined) dbPatch.bio = sanitizePlainText(patch.bio, 600);
+      if (patch.skills !== undefined) dbPatch.skills = patch.skills.slice(0, 12);
+      if (patch.interests !== undefined) dbPatch.interests = patch.interests.slice(0, 12);
+      if (patch.languages !== undefined) dbPatch.languages = patch.languages.slice(0, 8);
+      if (patch.availableForTeam !== undefined) dbPatch.available_for_team = patch.availableForTeam;
+      if (patch.isPublic !== undefined) dbPatch.is_public = patch.isPublic;
+      if (patch.openTableOptedIn !== undefined) dbPatch.open_table_opted_in = patch.openTableOptedIn;
+
+      if (Object.keys(dbPatch).length > 0) {
+        const { error } = await sb.from('profiles').update(dbPatch).eq('id', authUserId);
+        if (error) {
+          setLastError(error.message);
+          return { ok: false, error: error.message };
+        }
+        await hydrateFromSupabase(authUserId, state.currentUser?.email);
+      }
+      return { ok: true };
+    });
+
+  const joinQuest = async (questId: string): Promise<{ ok: boolean; reason?: string }> =>
+    runTrackedAction('Joining Quest...', async () => {
+      const targetQuest = state.quests.find((q) => q.id === questId);
+      if (!targetQuest) return { ok: false, reason: 'Quest not found.' };
+      if (!authUserId || !isUuid(targetQuest.dbId)) {
+        const msg = 'Please sign in on Join the Guild to join quests.';
+        setLastError(msg);
+        return { ok: false, reason: msg };
+      }
+      if (state.joinedQuestIds.includes(questId)) return { ok: true };
+
+      const sb = getSupabaseClient();
+      if (!sb) return { ok: false, reason: 'Database unavailable.' };
+
+      const { error } = await sb.rpc('claim_quest_slot', { p_quest_id: targetQuest.dbId });
+      if (error) {
+        setLastError(error.message);
+        return { ok: false, reason: error.message };
+      }
+
+      pushToast('Quest Joined!', `Slot claimed for "${targetQuest.title}".`, 'success');
       await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    }
-    return { ok: true };
-  };
+      return { ok: true };
+    });
 
-  const joinQuest = async (questId: string): Promise<{ ok: boolean; reason?: string }> => {
-    const targetQuest = state.quests.find((q) => q.id === questId);
-    if (!targetQuest) return { ok: false, reason: 'Quest not found.' };
-    if (!authUserId || !isUuid(targetQuest.dbId)) {
-      const msg = 'Please sign in on Join the Guild to join quests.';
-      setLastError(msg);
-      return { ok: false, reason: msg };
-    }
-    if (state.joinedQuestIds.includes(questId)) return { ok: true };
+  const markQuestInProgress = async (questId: string) =>
+    runTrackedAction('Updating Quest progress...', async () => {
+      const targetQuest = state.quests.find((q) => q.id === questId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(targetQuest?.dbId)) return;
 
-    const sb = getSupabaseClient();
-    if (!sb) return { ok: false, reason: 'Database unavailable.' };
-
-    const { error } = await sb.rpc('claim_quest_slot', { p_quest_id: targetQuest.dbId });
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, reason: error.message };
-    }
-
-    pushToast('Quest Joined!', `Slot claimed for "${targetQuest.title}".`, 'success');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    return { ok: true };
-  };
-
-  const markQuestInProgress = async (questId: string) => {
-    const targetQuest = state.quests.find((q) => q.id === questId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(targetQuest?.dbId)) return;
-
-    const { error } = await sb
-      .from('quest_members')
-      .update({ lifecycle_status: 'In Progress' })
-      .eq('quest_id', targetQuest.dbId)
-      .eq('member_id', authUserId);
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-
-    setState((prev) => ({
-      ...prev,
-      questLifecycle: { ...prev.questLifecycle, [questId]: 'In Progress' },
-    }));
-  };
-
-  const toggleSaveQuest = async (questId: string) => {
-    if (!authUserId) {
-      setLastError('Please sign in to save quests to your My Base hub.');
-      return;
-    }
-    const isCurrentlySaved = state.savedQuestIds.includes(questId);
-    const targetQuest = state.quests.find((q) => q.id === questId);
-    const sb = getSupabaseClient();
-    if (sb && isUuid(targetQuest?.dbId)) {
-      await sb
+      const { error } = await sb
         .from('quest_members')
-        .update({ saved: !isCurrentlySaved })
+        .update({ lifecycle_status: 'In Progress' })
         .eq('quest_id', targetQuest.dbId)
         .eq('member_id', authUserId);
-    }
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
 
-    setState((prev) => ({
-      ...prev,
-      savedQuestIds: prev.savedQuestIds.includes(questId)
-        ? prev.savedQuestIds.filter((id) => id !== questId)
-        : [...prev.savedQuestIds, questId],
-    }));
-  };
+      setState((prev) => ({
+        ...prev,
+        questLifecycle: { ...prev.questLifecycle, [questId]: 'In Progress' },
+      }));
+    });
+
+  const toggleSaveQuest = async (questId: string) =>
+    runTrackedAction('Updating saved quests...', async () => {
+      if (!authUserId) {
+        setLastError('Please sign in to save quests to your My Base hub.');
+        return;
+      }
+      const isCurrentlySaved = state.savedQuestIds.includes(questId);
+      const targetQuest = state.quests.find((q) => q.id === questId);
+      const sb = getSupabaseClient();
+      if (sb && isUuid(targetQuest?.dbId)) {
+        await sb
+          .from('quest_members')
+          .update({ saved: !isCurrentlySaved })
+          .eq('quest_id', targetQuest.dbId)
+          .eq('member_id', authUserId);
+      }
+
+      setState((prev) => ({
+        ...prev,
+        savedQuestIds: prev.savedQuestIds.includes(questId)
+          ? prev.savedQuestIds.filter((id) => id !== questId)
+          : [...prev.savedQuestIds, questId],
+      }));
+    });
 
   const submitQuest = async (
     questId: string,
     notes: string,
     link?: string,
-  ): Promise<{ ok: boolean; error?: string }> => {
-    const targetQuest = state.quests.find((q) => q.id === questId);
-    if (!targetQuest) return { ok: false, error: 'Quest not found.' };
-    if (!authUserId || !isUuid(targetQuest.dbId)) {
-      const msg = 'Please sign in to submit quest evidence.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
-    const cleanNotes = sanitizePlainText(notes, 3000);
-    if (cleanNotes.length < 5) {
-      const msg = 'Please write at least 5 characters describing your quest submission.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
-    const safeLink = link?.trim() ? sanitizeExternalUrl(link) : null;
-    if (link?.trim() && !safeLink) {
-      const msg = 'Evidence link must start with https:// or http://.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
+  ): Promise<{ ok: boolean; error?: string }> =>
+    runTrackedAction('Submitting Quest evidence...', async () => {
+      const targetQuest = state.quests.find((q) => q.id === questId);
+      if (!targetQuest) return { ok: false, error: 'Quest not found.' };
+      if (!authUserId || !isUuid(targetQuest.dbId)) {
+        const msg = 'Please sign in to submit quest evidence.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+      const cleanNotes = sanitizePlainText(notes, 3000);
+      if (cleanNotes.length < 5) {
+        const msg = 'Please write at least 5 characters describing your quest submission.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+      const safeLink = link?.trim() ? sanitizeExternalUrl(link) : null;
+      if (link?.trim() && !safeLink) {
+        const msg = 'Evidence link must start with https:// or http://.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
 
-    const sb = getSupabaseClient();
-    if (!sb) return { ok: false, error: 'Database unavailable.' };
+      const sb = getSupabaseClient();
+      if (!sb) return { ok: false, error: 'Database unavailable.' };
 
-    const { data: existingSub } = await sb
-      .from('submissions')
-      .select('id')
-      .eq('quest_id', targetQuest.dbId)
-      .eq('member_id', authUserId)
-      .maybeSingle();
-
-    if (existingSub?.id) {
-      const { error: updErr } = await sb
+      const { data: existingSub } = await sb
         .from('submissions')
-        .update({ notes: cleanNotes, evidence_url: safeLink, status: 'Pending' })
-        .eq('id', existingSub.id);
-      if (updErr) {
-        setLastError(updErr.message);
-        return { ok: false, error: updErr.message };
-      }
-    } else {
-      const { error: insErr } = await sb.from('submissions').insert({
-        quest_id: targetQuest.dbId,
-        member_id: authUserId,
-        notes: cleanNotes,
-        evidence_url: safeLink,
-      });
-      if (insErr) {
-        setLastError(insErr.message);
-        return { ok: false, error: insErr.message };
-      }
-    }
+        .select('id')
+        .eq('quest_id', targetQuest.dbId)
+        .eq('member_id', authUserId)
+        .maybeSingle();
 
-    await sb
-      .from('quest_members')
-      .update({ lifecycle_status: 'Submitted' })
-      .eq('quest_id', targetQuest.dbId)
-      .eq('member_id', authUserId);
+      if (existingSub?.id) {
+        const { error: updErr } = await sb
+          .from('submissions')
+          .update({ notes: cleanNotes, evidence_url: safeLink, status: 'Pending' })
+          .eq('id', existingSub.id);
+        if (updErr) {
+          setLastError(updErr.message);
+          return { ok: false, error: updErr.message };
+        }
+      } else {
+        const { error: insErr } = await sb.from('submissions').insert({
+          quest_id: targetQuest.dbId,
+          member_id: authUserId,
+          notes: cleanNotes,
+          evidence_url: safeLink,
+        });
+        if (insErr) {
+          setLastError(insErr.message);
+          return { ok: false, error: insErr.message };
+        }
+      }
 
-    pushToast('Evidence Submitted', `"${targetQuest.title}" is now in the Review Queue.`, 'success');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    return { ok: true };
-  };
+      await sb
+        .from('quest_members')
+        .update({ lifecycle_status: 'Submitted' })
+        .eq('quest_id', targetQuest.dbId)
+        .eq('member_id', authUserId);
+
+      pushToast('Evidence Submitted', `"${targetQuest.title}" is now in the Review Queue.`, 'success');
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return { ok: true };
+    });
 
   const reviewSubmission = async (
     submissionId: string,
     decision: 'Approved' | 'Changes Requested',
     feedback?: string,
-  ): Promise<{ ok: boolean; error?: string }> => {
-    const sub = state.pendingReviewQueue.find((s) => s.id === submissionId);
-    if (!sub) return { ok: false, error: 'Submission not found.' };
+  ): Promise<{ ok: boolean; error?: string }> =>
+    runTrackedAction('Recording Quest review...', async () => {
+      const sub = state.pendingReviewQueue.find((s) => s.id === submissionId);
+      if (!sub) return { ok: false, error: 'Submission not found.' };
 
-    if (state.currentUser && sub.memberUsername === state.currentUser.username) {
-      const msg = 'You cannot approve or review your own quest submission.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
+      if (state.currentUser && sub.memberUsername === state.currentUser.username) {
+        const msg = 'You cannot approve or review your own quest submission.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
 
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(sub.dbId || sub.id)) {
-      const msg = 'Reviewer authentication is required.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(sub.dbId || sub.id)) {
+        const msg = 'Reviewer authentication is required.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
 
-    const { error } = await sb.rpc('review_quest_submission', {
-      p_submission_id: sub.dbId || sub.id,
-      p_decision: decision,
-      p_feedback: sanitizePlainText(feedback || '', 1000),
+      const { error } = await sb.rpc('review_quest_submission', {
+        p_submission_id: sub.dbId || sub.id,
+        p_decision: decision,
+        p_feedback: sanitizePlainText(feedback || '', 1000),
+      });
+      if (error) {
+        setLastError(error.message);
+        return { ok: false, error: error.message };
+      }
+      pushToast('Review Recorded', `Marked submission as ${decision}.`, 'success');
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return { ok: true };
     });
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
-    }
-    pushToast('Review Recorded', `Marked submission as ${decision}.`, 'success');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    return { ok: true };
-  };
 
-  const proposeQuest = async (payload: NewQuestPayload) => {
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId) {
-      setLastError('Please sign in to propose a community quest.');
-      return;
-    }
+  const proposeQuest = async (payload: NewQuestPayload) =>
+    runTrackedAction('Publishing new Quest...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId) {
+        setLastError('Please sign in to propose a community quest.');
+        return;
+      }
 
-    const iconMap: Record<QuestCategory, Quest['iconType']> = {
-      Creative: 'palette',
-      Technical: 'code',
-      Social: 'handshake',
-      Knowledge: 'book',
-      Community: 'globe',
-    };
-    const slug = `quest-${Date.now()}`;
-    const cleanTitle = sanitizePlainText(payload.title, 140);
-    const cleanDesc = sanitizePlainText(payload.description, 500);
-    const { data, error } = await sb
-      .from('quests')
-      .insert({
-        slug,
-        title: cleanTitle,
-        description: cleanDesc,
-        full_brief: cleanDesc,
-        category: payload.category,
-        xp: Math.max(50, Math.min(5000, Math.round(payload.xp))),
-        max_slots: payload.maxSlots ?? null,
-        duration_label: sanitizePlainText(payload.durationLabel, 40) || 'Flexible',
-        icon_type: iconMap[payload.category],
-        deliverables: ['Share your creation or reflection with the guild', 'Tag collaborators if teamed up'],
-        proposed_by: authUserId,
-      })
-      .select('id')
-      .single();
+      const iconMap: Record<QuestCategory, Quest['iconType']> = {
+        Creative: 'palette',
+        Technical: 'code',
+        Social: 'handshake',
+        Knowledge: 'book',
+        Community: 'globe',
+      };
+      const slug = `quest-${Date.now()}`;
+      const cleanTitle = sanitizePlainText(payload.title, 140);
+      const cleanDesc = sanitizePlainText(payload.description, 500);
+      const { data, error } = await sb
+        .from('quests')
+        .insert({
+          slug,
+          title: cleanTitle,
+          description: cleanDesc,
+          full_brief: cleanDesc,
+          category: payload.category,
+          xp: Math.max(50, Math.min(5000, Math.round(payload.xp))),
+          max_slots: payload.maxSlots ?? null,
+          duration_label: sanitizePlainText(payload.durationLabel, 40) || 'Flexible',
+          icon_type: iconMap[payload.category],
+          deliverables: ['Share your creation or reflection with the guild', 'Tag collaborators if teamed up'],
+          proposed_by: authUserId,
+        })
+        .select('id')
+        .single();
 
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
 
-    if (data?.id) {
-      await sb.rpc('claim_quest_slot', { p_quest_id: data.id });
-    }
-    pushToast('Quest Proposed!', `"${cleanTitle}" is live on the Quest Board.`, 'success');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const joinProject = async (projectId: string) => {
-    const project = state.projects.find((p) => p.id === projectId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(project?.dbId)) {
-      setLastError('Please sign in to join or apply to projects.');
-      return;
-    }
-
-    const isOwner = project.ownerId === authUserId;
-    const { error } = await sb.from('project_members').insert({
-      project_id: project.dbId,
-      member_id: authUserId,
-      role: state.currentUser?.skills[0] || 'Collaborator',
-      application_status: isOwner ? 'Accepted' : 'Pending',
-      pitch: 'Quick join request from Projects board.',
+      if (data?.id) {
+        await sb.rpc('claim_quest_slot', { p_quest_id: data.id });
+      }
+      pushToast('Quest Proposed!', `"${cleanTitle}" is live on the Quest Board.`, 'success');
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
     });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
 
-    pushToast(isOwner ? 'Joined Team' : 'Application Sent', `Request submitted for ${project.title}.`, 'info');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
+  const joinProject = async (projectId: string) =>
+    runTrackedAction('Joining project team...', async () => {
+      const project = state.projects.find((p) => p.id === projectId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(project?.dbId)) {
+        setLastError('Please sign in to join or apply to projects.');
+        return;
+      }
 
-  const applyToProject = async (projectId: string, role: string, pitch: string) => {
-    const cleanPitch = sanitizePlainText(pitch, 500);
-    if (!cleanPitch) return;
-    const project = state.projects.find((p) => p.id === projectId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(project?.dbId)) {
-      setLastError('Please sign in to apply to a project team.');
-      return;
-    }
+      const isOwner = project.ownerId === authUserId;
+      const { error } = await sb.from('project_members').insert({
+        project_id: project.dbId,
+        member_id: authUserId,
+        role: state.currentUser?.skills[0] || 'Collaborator',
+        application_status: isOwner ? 'Accepted' : 'Pending',
+        pitch: 'Quick join request from Projects board.',
+      });
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
 
-    const { error } = await sb.from('project_members').insert({
-      project_id: project.dbId,
-      member_id: authUserId,
-      role: sanitizePlainText(role || 'Collaborator', 60),
-      application_status: 'Pending',
-      pitch: cleanPitch,
+      pushToast(isOwner ? 'Joined Team' : 'Application Sent', `Request submitted for ${project.title}.`, 'info');
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
     });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
 
-    pushToast('Application Submitted', `Sent your pitch to ${project.title}.`, 'success');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
+  const applyToProject = async (projectId: string, role: string, pitch: string) =>
+    runTrackedAction('Submitting collaborator application...', async () => {
+      const cleanPitch = sanitizePlainText(pitch, 500);
+      if (!cleanPitch) return;
+      const project = state.projects.find((p) => p.id === projectId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(project?.dbId)) {
+        setLastError('Please sign in to apply to a project team.');
+        return;
+      }
 
-  const withdrawProjectApplication = async (projectId: string) => {
-    const project = state.projects.find((p) => p.id === projectId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(project?.dbId)) return;
-    const { error } = await sb
-      .from('project_members')
-      .delete()
-      .eq('project_id', project.dbId)
-      .eq('member_id', authUserId)
-      .eq('application_status', 'Pending');
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
+      const { error } = await sb.from('project_members').insert({
+        project_id: project.dbId,
+        member_id: authUserId,
+        role: sanitizePlainText(role || 'Collaborator', 60),
+        application_status: 'Pending',
+        pitch: cleanPitch,
+      });
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+
+      pushToast('Application Submitted', `Sent your pitch to ${project.title}.`, 'success');
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const withdrawProjectApplication = async (projectId: string) =>
+    runTrackedAction('Withdrawing application...', async () => {
+      const project = state.projects.find((p) => p.id === projectId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(project?.dbId)) return;
+      const { error } = await sb
+        .from('project_members')
+        .delete()
+        .eq('project_id', project.dbId)
+        .eq('member_id', authUserId)
+        .eq('application_status', 'Pending');
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
 
   const decideProjectApplication = async (
     projectId: string,
     appId: string,
     status: 'Accepted' | 'Declined',
-  ) => {
-    const project = state.projects.find((p) => p.id === projectId);
-    const app = project?.applications.find((a) => a.id === appId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(project?.dbId) || !isUuid(app?.memberId)) {
-      setLastError('Only the authenticated project owner can review applications.');
-      return;
-    }
+  ) =>
+    runTrackedAction(`Marking application ${status.toLowerCase()}...`, async () => {
+      const project = state.projects.find((p) => p.id === projectId);
+      const app = project?.applications.find((a) => a.id === appId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(project?.dbId) || !isUuid(app?.memberId)) {
+        setLastError('Only the authenticated project owner can review applications.');
+        return;
+      }
 
-    const { error } = await sb
-      .from('project_members')
-      .update({ application_status: status })
-      .eq('project_id', project.dbId)
-      .eq('member_id', app.memberId);
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
+      const { error } = await sb
+        .from('project_members')
+        .update({ application_status: status })
+        .eq('project_id', project.dbId)
+        .eq('member_id', app.memberId);
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
 
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
 
-  const createProject = async (payload: NewProjectPayload) => {
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId) {
-      setLastError('Please sign in to launch a new guild project.');
-      return;
-    }
+  const createProject = async (payload: NewProjectPayload) =>
+    runTrackedAction('Launching Guild Project...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId) {
+        setLastError('Please sign in to launch a new guild project.');
+        return;
+      }
 
-    const safeGithub = payload.githubUrl?.trim() ? sanitizeExternalUrl(payload.githubUrl) : null;
-    if (payload.githubUrl?.trim() && !safeGithub) {
-      setLastError('GitHub URL must start with https:// or http://.');
-      return;
-    }
+      const safeGithub = payload.githubUrl?.trim() ? sanitizeExternalUrl(payload.githubUrl) : null;
+      if (payload.githubUrl?.trim() && !safeGithub) {
+        setLastError('GitHub URL must start with https:// or http://.');
+        return;
+      }
 
-    const slug = `proj-${Date.now()}`;
-    const cleanTitle = sanitizePlainText(payload.title, 140);
+      const slug = `proj-${Date.now()}`;
+      const cleanTitle = sanitizePlainText(payload.title, 140);
 
-    const { data, error } = await sb
-      .from('projects')
-      .insert({
-        slug,
+      const { data, error } = await sb
+        .from('projects')
+        .insert({
+          slug,
+          title: cleanTitle,
+          tagline: sanitizePlainText(payload.tagline, 240),
+          description: sanitizePlainText(payload.description, 3000),
+          domain: payload.domain,
+          status: 'Open',
+          image_url: './images/projects-banner.jpg',
+          github_url: safeGithub,
+          cross_border: payload.crossBorder,
+          looking_for: payload.lookingFor.slice(0, 8),
+          tags: [payload.domain, 'New Idea'],
+          owner_id: authUserId,
+        })
+        .select('id')
+        .single();
+
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+
+      if (data?.id) {
+        await sb.from('project_members').insert({
+          project_id: data.id,
+          member_id: authUserId,
+          role: 'Project Founder',
+          application_status: 'Accepted',
+        });
+        await sb.from('project_tasks').insert({
+          project_id: data.id,
+          title: 'Kickoff project brief & recruit first collaborators',
+          status: 'doing',
+          assignee_name: state.currentUser?.username ?? 'Founder',
+        });
+        await sb.from('project_milestones').insert({
+          project_id: data.id,
+          title: 'Ship v0.1 playable prototype',
+          due_date: 'Next 14 days',
+          done: false,
+          created_by: authUserId,
+        });
+      }
+
+      pushToast('Project Launched!', `"${cleanTitle}" is ready for collaborators.`, 'success');
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const toggleProjectTask = async (projectId: string, taskId: string) =>
+    runTrackedAction('Updating task status...', async () => {
+      const project = state.projects.find((p) => p.id === projectId);
+      const task = project?.tasks.find((t) => t.id === taskId);
+      if (!task) return;
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(task.dbId || task.id)) {
+        setLastError('Only accepted team members can update project tasks.');
+        return;
+      }
+
+      const nextStatus = task.status === 'todo' ? 'doing' : task.status === 'doing' ? 'done' : 'todo';
+      const { error } = await sb
+        .from('project_tasks')
+        .update({ status: nextStatus })
+        .eq('id', task.dbId || task.id);
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const addProjectTask = async (projectId: string, title: string) =>
+    runTrackedAction('Adding project task...', async () => {
+      const cleanTitle = sanitizePlainText(title, 200);
+      if (!cleanTitle) return;
+      const project = state.projects.find((p) => p.id === projectId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(project?.dbId)) {
+        setLastError('Only accepted team members can add project tasks.');
+        return;
+      }
+
+      const { error } = await sb.from('project_tasks').insert({
+        project_id: project.dbId,
         title: cleanTitle,
-        tagline: sanitizePlainText(payload.tagline, 240),
-        description: sanitizePlainText(payload.description, 3000),
-        domain: payload.domain,
-        status: 'Open',
-        image_url: './images/projects-banner.jpg',
-        github_url: safeGithub,
-        cross_border: payload.crossBorder,
-        looking_for: payload.lookingFor.slice(0, 8),
-        tags: [payload.domain, 'New Idea'],
-        owner_id: authUserId,
-      })
-      .select('id')
-      .single();
-
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-
-    if (data?.id) {
-      await sb.from('project_members').insert({
-        project_id: data.id,
-        member_id: authUserId,
-        role: 'Project Founder',
-        application_status: 'Accepted',
+        status: 'todo',
+        assignee_name: state.currentUser?.username ?? 'Open',
       });
-      await sb.from('project_tasks').insert({
-        project_id: data.id,
-        title: 'Kickoff project brief & recruit first collaborators',
-        status: 'doing',
-        assignee_name: state.currentUser?.username ?? 'Founder',
-      });
-      await sb.from('project_milestones').insert({
-        project_id: data.id,
-        title: 'Ship v0.1 playable prototype',
-        due_date: 'Next 14 days',
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const toggleProjectMilestone = async (projectId: string, milestoneId: string) =>
+    runTrackedAction('Updating milestone...', async () => {
+      const project = state.projects.find((p) => p.id === projectId);
+      const ms = project?.milestones.find((m) => m.id === milestoneId);
+      const sb = getSupabaseClient();
+      if (!ms || !sb || !authUserId || !isUuid(ms.dbId || ms.id)) {
+        setLastError('Only accepted team members can update project milestones.');
+        return;
+      }
+
+      const { error } = await sb
+        .from('project_milestones')
+        .update({ done: !ms.done })
+        .eq('id', ms.dbId || ms.id);
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const addProjectMilestone = async (projectId: string, title: string, dueDate: string) =>
+    runTrackedAction('Adding project milestone...', async () => {
+      const cleanTitle = sanitizePlainText(title, 160);
+      if (!cleanTitle) return;
+      const project = state.projects.find((p) => p.id === projectId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(project?.dbId)) {
+        setLastError('Only accepted team members can add project milestones.');
+        return;
+      }
+
+      const { error } = await sb.from('project_milestones').insert({
+        project_id: project.dbId,
+        title: cleanTitle,
+        due_date: sanitizePlainText(dueDate || 'TBD', 40),
         done: false,
         created_by: authUserId,
       });
-    }
-
-    pushToast('Project Launched!', `"${cleanTitle}" is ready for collaborators.`, 'success');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const toggleProjectTask = async (projectId: string, taskId: string) => {
-    const project = state.projects.find((p) => p.id === projectId);
-    const task = project?.tasks.find((t) => t.id === taskId);
-    if (!task) return;
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(task.dbId || task.id)) {
-      setLastError('Only accepted team members can update project tasks.');
-      return;
-    }
-
-    const nextStatus = task.status === 'todo' ? 'doing' : task.status === 'doing' ? 'done' : 'todo';
-    const { error } = await sb
-      .from('project_tasks')
-      .update({ status: nextStatus })
-      .eq('id', task.dbId || task.id);
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const addProjectTask = async (projectId: string, title: string) => {
-    const cleanTitle = sanitizePlainText(title, 200);
-    if (!cleanTitle) return;
-    const project = state.projects.find((p) => p.id === projectId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(project?.dbId)) {
-      setLastError('Only accepted team members can add project tasks.');
-      return;
-    }
-
-    const { error } = await sb.from('project_tasks').insert({
-      project_id: project.dbId,
-      title: cleanTitle,
-      status: 'todo',
-      assignee_name: state.currentUser?.username ?? 'Open',
-    });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const toggleProjectMilestone = async (projectId: string, milestoneId: string) => {
-    const project = state.projects.find((p) => p.id === projectId);
-    const ms = project?.milestones.find((m) => m.id === milestoneId);
-    const sb = getSupabaseClient();
-    if (!ms || !sb || !authUserId || !isUuid(ms.dbId || ms.id)) {
-      setLastError('Only accepted team members can update project milestones.');
-      return;
-    }
-
-    const { error } = await sb
-      .from('project_milestones')
-      .update({ done: !ms.done })
-      .eq('id', ms.dbId || ms.id);
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const addProjectMilestone = async (projectId: string, title: string, dueDate: string) => {
-    const cleanTitle = sanitizePlainText(title, 160);
-    if (!cleanTitle) return;
-    const project = state.projects.find((p) => p.id === projectId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(project?.dbId)) {
-      setLastError('Only accepted team members can add project milestones.');
-      return;
-    }
-
-    const { error } = await sb.from('project_milestones').insert({
-      project_id: project.dbId,
-      title: cleanTitle,
-      due_date: sanitizePlainText(dueDate || 'TBD', 40),
-      done: false,
-      created_by: authUserId,
-    });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const addProjectUpdate = async (projectId: string, text: string) => {
-    const cleanText = sanitizePlainText(text, 1000);
-    const project = state.projects.find((p) => p.id === projectId);
-    const sb = getSupabaseClient();
-    if (!cleanText || !sb || !authUserId || !isUuid(project?.dbId)) {
-      setLastError('Only accepted team members can post project updates.');
-      return;
-    }
-
-    const { error } = await sb.from('project_updates').insert({
-      project_id: project.dbId,
-      author_id: authUserId,
-      body: cleanText,
-    });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const addProjectComment = async (projectId: string, text: string) => {
-    const cleanText = sanitizePlainText(text, 1000);
-    const project = state.projects.find((p) => p.id === projectId);
-    const sb = getSupabaseClient();
-    if (!cleanText || !sb || !authUserId || !isUuid(project?.dbId)) {
-      setLastError('Please sign in to join project discussions.');
-      return;
-    }
-
-    const { error } = await sb.from('project_comments').insert({
-      project_id: project.dbId,
-      author_id: authUserId,
-      body: cleanText,
-    });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const updateProjectStatus = async (projectId: string, status: ProjectStatus) => {
-    const project = state.projects.find((p) => p.id === projectId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(project?.dbId)) {
-      setLastError('Only the project owner can update project status.');
-      return;
-    }
-    const { error } = await sb.from('projects').update({ status }).eq('id', project.dbId);
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const toggleEventRegistration = async (eventId: string): Promise<EventRsvpStatus | 'Cancelled'> => {
-    const evt = state.events.find((e) => e.id === eventId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(evt?.dbId)) {
-      setLastError('Please sign in on Join the Guild to RSVP to events.');
-      return 'Cancelled';
-    }
-
-    const { data, error } = await sb.rpc('rsvp_event', { p_event_id: evt.dbId });
-    if (error) {
-      setLastError(error.message);
-      return 'Cancelled';
-    }
-
-    const resultStatus =
-      data && typeof data === 'object' && 'status' in data
-        ? (data as { status: EventRsvpStatus | 'Cancelled' }).status
-        : 'Confirmed';
-
-    pushToast(
-      resultStatus === 'Cancelled' ? 'RSVP Cancelled' : `RSVP ${resultStatus}`,
-      evt.title,
-      resultStatus === 'Cancelled' ? 'info' : 'success',
-    );
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    return resultStatus;
-  };
-
-  const toggleEventReminder = async (eventId: string) => {
-    const evt = state.events.find((e) => e.id === eventId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(evt?.dbId)) {
-      setLastError('Please sign in and RSVP to toggle reminders.');
-      return;
-    }
-    const enabledNext = !state.eventReminders.includes(eventId);
-    if (enabledNext && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      try {
-        await Notification.requestPermission();
-      } catch {
-        // Ignore permission denial
+      if (error) {
+        setLastError(error.message);
+        return;
       }
-    }
-    const { error } = await sb
-      .from('event_rsvps')
-      .update({ reminder_enabled: enabledNext })
-      .eq('event_id', evt.dbId)
-      .eq('member_id', authUserId);
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const createPost = async (tab: GuildPost['tab'], content: string, tag?: string) => {
-    const cleanContent = sanitizePlainText(content, 2000);
-    if (!cleanContent) return;
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId) {
-      setLastError('Please sign in on Join the Guild before posting in the Guild Hall.');
-      return;
-    }
-
-    const { error } = await sb.from('posts').insert({
-      author_id: authUserId,
-      tab,
-      content: cleanContent,
-      tag: tag || tab.slice(0, -1),
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
     });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
 
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
+  const addProjectUpdate = async (projectId: string, text: string) =>
+    runTrackedAction('Posting project update...', async () => {
+      const cleanText = sanitizePlainText(text, 1000);
+      const project = state.projects.find((p) => p.id === projectId);
+      const sb = getSupabaseClient();
+      if (!cleanText || !sb || !authUserId || !isUuid(project?.dbId)) {
+        setLastError('Only accepted team members can post project updates.');
+        return;
+      }
 
-  const deletePost = async (postId: string) => {
-    const post = state.posts.find((p) => p.id === postId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) return;
+      const { error } = await sb.from('project_updates').insert({
+        project_id: project.dbId,
+        author_id: authUserId,
+        body: cleanText,
+      });
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
 
-    const { error } = await sb
-      .from('posts')
-      .delete()
-      .eq('id', post?.dbId || post?.id)
-      .eq('author_id', authUserId);
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
+  const addProjectComment = async (projectId: string, text: string) =>
+    runTrackedAction('Posting team comment...', async () => {
+      const cleanText = sanitizePlainText(text, 1000);
+      const project = state.projects.find((p) => p.id === projectId);
+      const sb = getSupabaseClient();
+      if (!cleanText || !sb || !authUserId || !isUuid(project?.dbId)) {
+        setLastError('Please sign in to join project discussions.');
+        return;
+      }
+
+      const { error } = await sb.from('project_comments').insert({
+        project_id: project.dbId,
+        author_id: authUserId,
+        body: cleanText,
+      });
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const updateProjectStatus = async (projectId: string, status: ProjectStatus) =>
+    runTrackedAction('Updating project status...', async () => {
+      const project = state.projects.find((p) => p.id === projectId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(project?.dbId)) {
+        setLastError('Only the project owner can update project status.');
+        return;
+      }
+      const { error } = await sb.from('projects').update({ status }).eq('id', project.dbId);
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const toggleEventRegistration = async (eventId: string): Promise<EventRsvpStatus | 'Cancelled'> =>
+    runTrackedAction('Updating Event RSVP...', async () => {
+      const evt = state.events.find((e) => e.id === eventId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(evt?.dbId)) {
+        setLastError('Please sign in on Join the Guild to RSVP to events.');
+        return 'Cancelled';
+      }
+
+      const { data, error } = await sb.rpc('rsvp_event', { p_event_id: evt.dbId });
+      if (error) {
+        setLastError(error.message);
+        return 'Cancelled';
+      }
+
+      const resultStatus =
+        data && typeof data === 'object' && 'status' in data
+          ? (data as { status: EventRsvpStatus | 'Cancelled' }).status
+          : 'Confirmed';
+
+      pushToast(
+        resultStatus === 'Cancelled' ? 'RSVP Cancelled' : `RSVP ${resultStatus}`,
+        evt.title,
+        resultStatus === 'Cancelled' ? 'info' : 'success',
+      );
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return resultStatus;
+    });
+
+  const toggleEventReminder = async (eventId: string) =>
+    runTrackedAction('Updating Event reminder...', async () => {
+      const evt = state.events.find((e) => e.id === eventId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(evt?.dbId)) {
+        setLastError('Please sign in and RSVP to toggle reminders.');
+        return;
+      }
+      const enabledNext = !state.eventReminders.includes(eventId);
+      if (enabledNext && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        try {
+          await Notification.requestPermission();
+        } catch {
+          // Ignore permission denial
+        }
+      }
+      const { error } = await sb
+        .from('event_rsvps')
+        .update({ reminder_enabled: enabledNext })
+        .eq('event_id', evt.dbId)
+        .eq('member_id', authUserId);
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const createPost = async (tab: GuildPost['tab'], content: string, tag?: string) =>
+    runTrackedAction('Publishing post to Guild Hall...', async () => {
+      const cleanContent = sanitizePlainText(content, 2000);
+      if (!cleanContent) return;
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId) {
+        setLastError('Please sign in on Join the Guild before posting in the Guild Hall.');
+        return;
+      }
+
+      const { error } = await sb.from('posts').insert({
+        author_id: authUserId,
+        tab,
+        content: cleanContent,
+        tag: tag || tab.slice(0, -1),
+      });
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const deletePost = async (postId: string) =>
+    runTrackedAction('Removing post...', async () => {
+      const post = state.posts.find((p) => p.id === postId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) return;
+
+      const { error } = await sb
+        .from('posts')
+        .delete()
+        .eq('id', post?.dbId || post?.id)
+        .eq('author_id', authUserId);
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
 
   const toggleLikePost = (postId: string) => {
     void toggleReaction(postId, '❤️');
   };
 
-  const toggleReaction = async (postId: string, emoji: string) => {
-    const post = state.posts.find((p) => p.id === postId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
-      setLastError('Please sign in to react to Guild Hall posts.');
-      return;
-    }
+  const toggleReaction = async (postId: string, emoji: string) =>
+    runTrackedAction('Updating reaction...', async () => {
+      const post = state.posts.find((p) => p.id === postId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
+        setLastError('Please sign in to react to Guild Hall posts.');
+        return;
+      }
 
-    const has = post?.myReactions.includes(emoji) ?? false;
-    const pid = post?.dbId || post?.id;
-    if (has) {
-      await sb
-        .from('post_reactions')
-        .delete()
-        .eq('post_id', pid)
-        .eq('profile_id', authUserId)
-        .eq('emoji', emoji);
-    } else {
-      await sb.from('post_reactions').insert({
-        post_id: pid,
-        profile_id: authUserId,
-        emoji,
+      const has = post?.myReactions.includes(emoji) ?? false;
+      const pid = post?.dbId || post?.id;
+      if (has) {
+        await sb
+          .from('post_reactions')
+          .delete()
+          .eq('post_id', pid)
+          .eq('profile_id', authUserId)
+          .eq('emoji', emoji);
+      } else {
+        await sb.from('post_reactions').insert({
+          post_id: pid,
+          profile_id: authUserId,
+          emoji,
+        });
+      }
+
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
+
+  const addPostReply = async (postId: string, text: string) =>
+    runTrackedAction('Posting reply...', async () => {
+      const cleanText = sanitizePlainText(text, 1000);
+      if (!cleanText) return;
+      const post = state.posts.find((p) => p.id === postId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
+        setLastError('Please sign in to reply in the Guild Hall.');
+        return;
+      }
+
+      const { error } = await sb.from('comments').insert({
+        post_id: post?.dbId || post?.id,
+        author_id: authUserId,
+        content: cleanText,
       });
-    }
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
 
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const addPostReply = async (postId: string, text: string) => {
-    const cleanText = sanitizePlainText(text, 1000);
-    if (!cleanText) return;
-    const post = state.posts.find((p) => p.id === postId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
-      setLastError('Please sign in to reply in the Guild Hall.');
-      return;
-    }
-
-    const { error } = await sb.from('comments').insert({
-      post_id: post?.dbId || post?.id,
-      author_id: authUserId,
-      content: cleanText,
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
     });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
 
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const deleteComment = async (commentId: string) => {
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(commentId)) return;
-    const { error } = await sb.from('comments').delete().eq('id', commentId).eq('author_id', authUserId);
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
-
-  const votePoll = async (optionId: string) => {
-    const optObj = state.pollOptions.find((o) => o.id === optionId);
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(optObj?.pollDbId) || !isUuid(optObj?.dbId)) {
-      setLastError('Please sign in to vote in the Guild Poll.');
-      return;
-    }
-
-    const { error } = await sb.from('poll_votes').upsert({
-      poll_id: optObj.pollDbId,
-      option_id: optObj.dbId,
-      profile_id: authUserId,
+  const deleteComment = async (commentId: string) =>
+    runTrackedAction('Deleting reply...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(commentId)) return;
+      const { error } = await sb.from('comments').delete().eq('id', commentId).eq('author_id', authUserId);
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
     });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
 
-    pushToast('Vote Recorded', `Voted for "${optObj.label}".`, 'success');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
+  const votePoll = async (optionId: string) =>
+    runTrackedAction('Recording Guild Poll vote...', async () => {
+      const optObj = state.pollOptions.find((o) => o.id === optionId);
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(optObj?.pollDbId) || !isUuid(optObj?.dbId)) {
+        setLastError('Please sign in to vote in the Guild Poll.');
+        return;
+      }
+
+      const { error } = await sb.from('poll_votes').upsert({
+        poll_id: optObj.pollDbId,
+        option_id: optObj.dbId,
+        profile_id: authUserId,
+      });
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+
+      pushToast('Vote Recorded', `Voted for "${optObj.label}".`, 'success');
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
 
   const submitReport = async (
     targetType: ModerationReport['targetType'],
     targetId: string,
     targetLabel: string,
     reason: string,
-  ) => {
-    const cleanReason = sanitizePlainText(reason, 500);
-    if (cleanReason.length < 5) {
-      setLastError('Report reason must be at least 5 characters.');
-      return;
-    }
+  ) =>
+    runTrackedAction('Submitting moderation report...', async () => {
+      const cleanReason = sanitizePlainText(reason, 500);
+      if (cleanReason.length < 5) {
+        setLastError('Report reason must be at least 5 characters.');
+        return;
+      }
 
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId) {
-      setLastError('Please sign in to submit a moderation report.');
-      return;
-    }
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId) {
+        setLastError('Please sign in to submit a moderation report.');
+        return;
+      }
 
-    const { error } = await sb.from('reports').insert({
-      reporter_id: authUserId,
-      target_type: targetType,
-      target_id: targetId,
-      reason: cleanReason,
+      const { error } = await sb.from('reports').insert({
+        reporter_id: authUserId,
+        target_type: targetType,
+        target_id: targetId,
+        reason: cleanReason,
+      });
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+
+      pushToast('Report Submitted', `Flagged ${targetLabel} for moderator review.`, 'info');
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
     });
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-
-    pushToast('Report Submitted', `Flagged ${targetLabel} for moderator review.`, 'info');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
 
   const resolveReport = async (
     reportId: string,
     status: 'Reviewed' | 'Resolved',
     note?: string,
-  ): Promise<{ ok: boolean; error?: string }> => {
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(reportId)) {
-      return { ok: false, error: 'Moderator authentication required.' };
-    }
-    const { error } = await sb.rpc('resolve_moderation_report', {
-      p_report_id: reportId,
-      p_status: status,
-      p_note: sanitizePlainText(note || '', 500),
+  ): Promise<{ ok: boolean; error?: string }> =>
+    runTrackedAction('Updating moderation report...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(reportId)) {
+        return { ok: false, error: 'Moderator authentication required.' };
+      }
+      const { error } = await sb.rpc('resolve_moderation_report', {
+        p_report_id: reportId,
+        p_status: status,
+        p_note: sanitizePlainText(note || '', 500),
+      });
+      if (error) {
+        setLastError(error.message);
+        return { ok: false, error: error.message };
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return { ok: true };
     });
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    return { ok: true };
-  };
 
-  const moderatorRemovePost = async (postId: string): Promise<{ ok: boolean; error?: string }> => {
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(postId)) {
-      return { ok: false, error: 'Moderator authentication required.' };
-    }
-    const { error } = await sb.rpc('moderator_remove_post', { p_post_id: postId });
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    return { ok: true };
-  };
+  const moderatorRemovePost = async (postId: string): Promise<{ ok: boolean; error?: string }> =>
+    runTrackedAction('Removing flagged post...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(postId)) {
+        return { ok: false, error: 'Moderator authentication required.' };
+      }
+      const { error } = await sb.rpc('moderator_remove_post', { p_post_id: postId });
+      if (error) {
+        setLastError(error.message);
+        return { ok: false, error: error.message };
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return { ok: true };
+    });
 
   const sendCollaborationInvite = async (
     receiverId: string,
     message: string,
     projectId?: string,
-  ): Promise<{ ok: boolean; error?: string }> => {
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(receiverId)) {
-      const msg = 'Please sign in to send collaboration invites.';
-      setLastError(msg);
-      return { ok: false, error: msg };
-    }
-    if (receiverId === authUserId) {
-      return { ok: false, error: 'You cannot invite yourself.' };
-    }
-    const project = projectId ? state.projects.find((p) => p.id === projectId) : undefined;
-    const cleanMsg = sanitizePlainText(
-      message || 'Would love to collaborate on a Guild project or quest!',
-      500,
-    );
+  ): Promise<{ ok: boolean; error?: string }> =>
+    runTrackedAction('Sending collaboration invite...', async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(receiverId)) {
+        const msg = 'Please sign in to send collaboration invites.';
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+      if (receiverId === authUserId) {
+        return { ok: false, error: 'You cannot invite yourself.' };
+      }
+      const project = projectId ? state.projects.find((p) => p.id === projectId) : undefined;
+      const cleanMsg = sanitizePlainText(
+        message || 'Would love to collaborate on a Guild project or quest!',
+        500,
+      );
 
-    const { error } = await sb.from('collaboration_invites').insert({
-      sender_id: authUserId,
-      receiver_id: receiverId,
-      project_id: project && isUuid(project.dbId) ? project.dbId : null,
-      message: cleanMsg,
-      status: 'Pending',
+      const { error } = await sb.from('collaboration_invites').insert({
+        sender_id: authUserId,
+        receiver_id: receiverId,
+        project_id: project && isUuid(project.dbId) ? project.dbId : null,
+        message: cleanMsg,
+        status: 'Pending',
+      });
+      if (error) {
+        setLastError(error.message);
+        return { ok: false, error: error.message };
+      }
+
+      pushToast('Invite Sent!', 'Your collaboration invite has been delivered.', 'success');
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return { ok: true };
     });
-    if (error) {
-      setLastError(error.message);
-      return { ok: false, error: error.message };
-    }
-
-    pushToast('Invite Sent!', 'Your collaboration invite has been delivered.', 'success');
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    return { ok: true };
-  };
 
   const respondCollaborationInvite = async (
     inviteId: string,
     status: 'Accepted' | 'Declined',
-  ) => {
-    const sb = getSupabaseClient();
-    if (!sb || !authUserId || !isUuid(inviteId)) return;
-    const { error } = await sb
-      .from('collaboration_invites')
-      .update({ status })
-      .eq('id', inviteId)
-      .eq('receiver_id', authUserId);
-    if (error) {
-      setLastError(error.message);
-      return;
-    }
-    await hydrateFromSupabase(authUserId, state.currentUser?.email);
-  };
+  ) =>
+    runTrackedAction(`Marking invite ${status.toLowerCase()}...`, async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !authUserId || !isUuid(inviteId)) return;
+      const { error } = await sb
+        .from('collaboration_invites')
+        .update({ status })
+        .eq('id', inviteId)
+        .eq('receiver_id', authUserId);
+      if (error) {
+        setLastError(error.message);
+        return;
+      }
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    });
 
   const markAllNotificationsRead = async () => {
     const sb = getSupabaseClient();
@@ -2364,6 +2430,9 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         supabaseUrl,
         authUserId,
         authLoading,
+        isHydrating,
+        initialHydrated,
+        activeActionLabel,
         isOnline,
         onlineCount,
         onlineMembers,

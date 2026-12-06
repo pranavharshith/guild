@@ -12,6 +12,7 @@ import {
   MountainSummitArt,
   RanksCrestArt,
 } from '../components/illustrations/GuildArtwork';
+import { GuildProgressBar } from '../components/ui/GuildLoaders';
 
 export const RanksPage: React.FC = () => {
   const { currentUser, members, xpTransactions } = useGuild();
@@ -126,12 +127,14 @@ export const RanksPage: React.FC = () => {
                     <span className="text-[#7C3AED]">Max Rank Reached!</span>
                   )}
                 </div>
-                <div className="w-full h-3.5 rounded-full bg-white border-2 border-[#162447] overflow-hidden">
-                  <div
-                    className="h-full bg-[#185ADB] transition-all duration-500"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
+                <GuildProgressBar
+                  value={progressPct}
+                  label={
+                    nextRank
+                      ? `Rank Progress (${currentRank.name} → ${nextRank.name})`
+                      : 'Rank Progress (Guild Legend Summit)'
+                  }
+                />
               </div>
             )}
           </div>

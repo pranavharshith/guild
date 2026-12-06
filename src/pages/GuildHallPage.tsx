@@ -20,6 +20,7 @@ import { useGuild } from '../context/GuildContext';
 import { GuildHallTab, GuildPost } from '../types/guild';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
+import { GuildLoadingCard, GuildStarSpinner } from '../components/ui/GuildLoaders';
 
 const TABS: { id: GuildHallTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'Announcements', label: 'Announcements', icon: Megaphone },
@@ -35,6 +36,7 @@ const PAGE_SIZE = 3;
 export const GuildHallPage: React.FC = () => {
   const {
     currentUser,
+    initialHydrated,
     posts,
     activities,
     pollOptions,
@@ -72,6 +74,8 @@ export const GuildHallPage: React.FC = () => {
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [reportTarget, setReportTarget] = useState<GuildPost | null>(null);
   const [reportReason, setReportReason] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [voting, setVoting] = useState(false);
 
   const filteredPosts = useMemo(() => {
     const tabPosts =
@@ -103,8 +107,10 @@ export const GuildHallPage: React.FC = () => {
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!composerText.trim()) return;
+    if (!composerText.trim() || posting) return;
+    setPosting(true);
     await createPost(composerTargetTab, composerText);
+    setPosting(false);
     setComposerText('');
   };
 
@@ -292,12 +298,24 @@ export const GuildHallPage: React.FC = () => {
                     {currentUser ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (selectedPollOption) void votePoll(selectedPollOption);
+                        disabled={voting || !selectedPollOption}
+                        onClick={async () => {
+                          if (!selectedPollOption) return;
+                          setVoting(true);
+                          await votePoll(selectedPollOption);
+                          setVoting(false);
                         }}
-                        className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                        className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-70 text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
                       >
-                        {votedPollOptionId ? 'Update My Vote' : 'Cast Vote'}
+                        {voting ? (
+                          <>
+                            <GuildStarSpinner size="xs" label="Submitting Vote" /> Submitting Vote...
+                          </>
+                        ) : votedPollOptionId ? (
+                          'Update My Vote'
+                        ) : (
+                          'Cast Vote'
+                        )}
                       </button>
                     ) : (
                       <Link
@@ -332,7 +350,13 @@ export const GuildHallPage: React.FC = () => {
                 />
               </div>
               {/* Feed Posts */}
-              {paginatedPosts.length === 0 ? (
+              {!initialHydrated ? (
+                <GuildLoadingCard
+                  title="Loading Guild Hall..."
+                  subtitle="Fetching announcements, discussions, and community activity."
+                  progressLabel="Syncing Guild Hall..."
+                />
+              ) : paginatedPosts.length === 0 ? (
                 <div className="guild-card p-8 bg-white text-center space-y-2">
                   <p className="font-display font-black text-lg text-[#162447]">
                     {searchQuery.trim()
@@ -531,10 +555,18 @@ export const GuildHallPage: React.FC = () => {
                   />
                   <button
                     type="submit"
-                    disabled={!composerText.trim()}
+                    disabled={posting || !composerText.trim()}
                     className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 text-sm border-2 border-[#162447] shadow-[0_2px_0_0_#162447]"
                   >
-                    <Send className="w-3.5 h-3.5" /> Post
+                    {posting ? (
+                      <>
+                        <GuildStarSpinner size="xs" label="Posting" /> Posting...
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" /> Post
+                      </>
+                    )}
                   </button>
                 </form>
               ) : (
@@ -643,12 +675,24 @@ export const GuildHallPage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    if (selectedPollOption) void votePoll(selectedPollOption);
+                  disabled={voting || !selectedPollOption}
+                  onClick={async () => {
+                    if (!selectedPollOption) return;
+                    setVoting(true);
+                    await votePoll(selectedPollOption);
+                    setVoting(false);
                   }}
-                  className="w-full mt-4 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                  className="w-full mt-4 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-70 text-white py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
                 >
-                  {votedPollOptionId ? 'Update Vote' : 'Vote'}
+                  {voting ? (
+                    <>
+                      <GuildStarSpinner size="xs" label="Saving Vote" /> Voting...
+                    </>
+                  ) : votedPollOptionId ? (
+                    'Update Vote'
+                  ) : (
+                    'Vote'
+                  )}
                 </button>
               </>
             )}

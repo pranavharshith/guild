@@ -20,6 +20,7 @@ import { useGuild } from '../context/GuildContext';
 import { getRankForXp } from '../data/ranks';
 import { COUNTRIES_LIST } from '../data/members';
 import { JoinGlobeArt, MemberAvatar } from '../components/illustrations/GuildArtwork';
+import { GuildProgressBar, GuildStarSpinner } from '../components/ui/GuildLoaders';
 
 const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim();
 
@@ -254,6 +255,7 @@ export const JoinPage: React.FC = () => {
   const [widgetReady, setWidgetReady] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [resendStatus, setResendStatus] = useState<string | null>(null);
+  const [resendingEmail, setResendingEmail] = useState(false);
 
   const turnstileOptions = useMemo(
     () => ({
@@ -521,7 +523,13 @@ export const JoinPage: React.FC = () => {
                 disabled={submitting || !isRecoveryPasswordValid}
                 className="flex-1 guild-pill-btn bg-[#185ADB] hover:bg-[#1447B8] disabled:opacity-50 text-white border-2 border-[#162447] py-3 text-sm font-black shadow-[0_3px_0_#162447] justify-center"
               >
-                {submitting ? 'Saving Password...' : 'Save Password & Enter My Base →'}
+                {submitting ? (
+                  <>
+                    <GuildStarSpinner size="xs" label="Saving Password" /> Saving Password...
+                  </>
+                ) : (
+                  'Save Password & Enter My Base →'
+                )}
               </button>
               <button
                 type="button"
@@ -645,17 +653,26 @@ export const JoinPage: React.FC = () => {
             {confirmationEmail && (
               <button
                 type="button"
+                disabled={resendingEmail}
                 onClick={async () => {
+                  setResendingEmail(true);
                   const res = await resendConfirmationEmail(confirmationEmail);
+                  setResendingEmail(false);
                   setResendStatus(
                     res.ok
                       ? 'Verification email resent! Check your inbox and spam folder.'
                       : res.error || 'Could not resend right now. Try Sign In or wait a minute.',
                   );
                 }}
-                className="guild-pill-btn bg-[#FFFBEB] text-[#162447] border-2 border-[#F59E0B] px-5 py-2.5 text-sm"
+                className="guild-pill-btn bg-[#FFFBEB] text-[#162447] border-2 border-[#F59E0B] px-5 py-2.5 text-sm disabled:opacity-60"
               >
-                Resend Verification Email
+                {resendingEmail ? (
+                  <>
+                    <GuildStarSpinner size="xs" label="Resending email" /> Resending Email...
+                  </>
+                ) : (
+                  'Resend Verification Email'
+                )}
               </button>
             )}
             <button
@@ -1022,12 +1039,25 @@ export const JoinPage: React.FC = () => {
                   {...turnstileProps}
                 />
 
+                {submitting && (
+                  <GuildProgressBar
+                    compact
+                    label="Creating your Guild Passport and syncing profile..."
+                  />
+                )}
+
                 <button
                   type="submit"
                   disabled={submitting || (Boolean(TURNSTILE_SITE_KEY) && !captchaToken)}
                   className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#1447B8] disabled:opacity-50 disabled:cursor-not-allowed text-white border-2 border-[#162447] py-3.5 text-base font-black shadow-[0_4px_0_#162447] justify-center"
                 >
-                  {submitting ? 'Creating Account...' : 'Create Account →'}
+                  {submitting ? (
+                    <>
+                      <GuildStarSpinner size="xs" label="Creating Account" /> Creating Account...
+                    </>
+                  ) : (
+                    'Create Account →'
+                  )}
                 </button>
               </form>
             ) : mode === 'login' ? (
@@ -1095,12 +1125,25 @@ export const JoinPage: React.FC = () => {
                   {...turnstileProps}
                 />
 
+                {submitting && (
+                  <GuildProgressBar
+                    compact
+                    label="Signing in and syncing your Guild Passport..."
+                  />
+                )}
+
                 <button
                   type="submit"
                   disabled={submitting || (Boolean(TURNSTILE_SITE_KEY) && !captchaToken)}
                   className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#1447B8] disabled:opacity-50 disabled:cursor-not-allowed text-white border-2 border-[#162447] py-3.5 text-base font-black shadow-[0_4px_0_#162447] justify-center"
                 >
-                  {submitting ? 'Signing In...' : 'Sign In →'}
+                  {submitting ? (
+                    <>
+                      <GuildStarSpinner size="xs" label="Signing In" /> Signing In...
+                    </>
+                  ) : (
+                    'Sign In →'
+                  )}
                 </button>
               </form>
             ) : (
@@ -1134,13 +1177,26 @@ export const JoinPage: React.FC = () => {
                   {...turnstileProps}
                 />
 
+                {submitting && (
+                  <GuildProgressBar
+                    compact
+                    label="Requesting password reset link for your account..."
+                  />
+                )}
+
                 <div className="flex flex-col sm:flex-row gap-3">
                   <button
                     type="submit"
                     disabled={submitting || (Boolean(TURNSTILE_SITE_KEY) && !captchaToken)}
                     className="flex-1 guild-pill-btn bg-[#185ADB] hover:bg-[#1447B8] disabled:opacity-50 disabled:cursor-not-allowed text-white border-2 border-[#162447] py-3.5 text-sm font-black shadow-[0_4px_0_#162447] justify-center"
                   >
-                    {submitting ? 'Sending Link...' : 'Send Reset Link →'}
+                    {submitting ? (
+                      <>
+                        <GuildStarSpinner size="xs" label="Sending Link" /> Sending Link...
+                      </>
+                    ) : (
+                      'Send Reset Link →'
+                    )}
                   </button>
                   <button
                     type="button"

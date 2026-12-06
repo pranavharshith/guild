@@ -3,13 +3,16 @@ import { AlertCircle, CheckCircle2, Sparkles, WifiOff, X } from 'lucide-react';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
 import { useGuild } from '../../context/GuildContext';
+import { GuildGlobalProgressBanner } from '../ui/GuildLoaders';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { lastError, clearError, isOnline, liveToasts, dismissToast } = useGuild();
+  const { lastError, clearError, isOnline, liveToasts, dismissToast, activeActionLabel, isHydrating } =
+    useGuild();
 
   return (
     <div className="min-h-screen flex flex-col bg-cream-canvas">
       <Navbar />
+      <GuildGlobalProgressBanner activeLabel={activeActionLabel} isHydrating={isHydrating} />
       {!isOnline && (
         <div className="bg-[#FFFBEB] border-b-2 border-[#FDE68A] px-4 py-2 text-xs sm:text-sm font-bold text-[#92400E]">
           <div className="max-w-7xl mx-auto flex items-center justify-center gap-2">

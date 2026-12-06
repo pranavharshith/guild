@@ -16,6 +16,7 @@ import { useGuild } from '../context/GuildContext';
 import { Quest, QuestCategory, QuestLifecycleStatus } from '../types/guild';
 import { QuestArtIcon, TrophyBannerArt } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
+import { GuildLoadingCard, GuildProgressBar, GuildStarSpinner } from '../components/ui/GuildLoaders';
 import { sanitizeExternalUrl } from '../lib/security';
 
 const CATEGORIES: ('All' | QuestCategory)[] = [
@@ -47,6 +48,7 @@ const CATEGORY_STYLE: Record<QuestCategory, { pillBg: string; artBg: string; dot
 export const QuestsPage: React.FC = () => {
   const {
     currentUser,
+    initialHydrated,
     quests,
     questLifecycle,
     joinedQuestIds,
@@ -70,6 +72,7 @@ export const QuestsPage: React.FC = () => {
   const [proposeOpen, setProposeOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewFeedback, setReviewFeedback] = useState<Record<string, string>>({});
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -91,12 +94,14 @@ export const QuestsPage: React.FC = () => {
 
   const handleCompleteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeQuest) return;
+    if (!activeQuest || busyKey) return;
+    setBusyKey('submit');
     const res = await submitQuest(
       activeQuest.id,
       submitNotes.trim() || 'Completed quest deliverables!',
       submitLink.trim() || undefined,
     );
+    setBusyKey(null);
     if (!res.ok) {
       setJoinNotice(res.error || 'Submission failed.');
       return;
@@ -104,10 +109,11 @@ export const QuestsPage: React.FC = () => {
     setActiveQuest(null);
   };
 
-  const handleProposeSubmit = (e: React.FormEvent) => {
+  const handleProposeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newDesc.trim()) return;
-    proposeQuest({
+    if (!newTitle.trim() || !newDesc.trim() || busyKey) return;
+    setBusyKey('propose');
+    await proposeQuest({
       title: newTitle,
       description: newDesc,
       category: newCat,
@@ -115,6 +121,7 @@ export const QuestsPage: React.FC = () => {
       xp: newXp,
       maxSlots: newSlots ? Number(newSlots) : undefined,
     });
+    setBusyKey(null);
     setNewTitle('');
     setNewDesc('');
     setNewSlots('');
@@ -193,7 +200,13 @@ export const QuestsPage: React.FC = () => {
       </div>
 
       {/* 2-Column Quest Cards Grid */}
-      {filteredQuests.length === 0 ? (
+      {!initialHydrated ? (
+        <GuildLoadingCard
+          title="Loading Quest Board..."
+          subtitle="Fetching live guild challenges, open slots, and your progress."
+          progressLabel="Syncing Quest Board..."
+        />
+      ) : filteredQuests.length === 0 ? (
         <div className="guild-card p-10 bg-white text-center space-y-3">
           <h2 className="font-display font-black text-xl text-[#162447]">
             No quests on the board yet
@@ -324,17 +337,28 @@ export const QuestsPage: React.FC = () => {
                 ) : (
                   <button
                     type="button"
+                    disabled={busyKey === `join:${quest.id}`}
                     onClick={async () => {
+                      setBusyKey(`join:${quest.id}`);
                       const res = await joinQuest(quest.id);
+                      setBusyKey(null);
                       if (!res.ok) {
                         setJoinNotice(res.reason || 'Could not claim slot');
                       } else {
                         handleOpenQuest(quest);
                       }
                     }}
-                    className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white border-2 border-[#162447] shadow-[0_3px_0_0_#162447] py-3 text-sm"
+                    className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-70 text-white border-2 border-[#162447] shadow-[0_3px_0_0_#162447] py-3 text-sm"
                   >
-                    Join Quest <ArrowRight className="w-4 h-4" />
+                    {busyKey === `join:${quest.id}` ? (
+                      <>
+                        <GuildStarSpinner size="xs" label="Joining Quest" /> Joining Quest...
+                      </>
+                    ) : (
+                      <>
+                        Join Quest <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
                   </button>
                 )}
               </div>
@@ -465,6 +489,9 @@ export const QuestsPage: React.FC = () => {
                       className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
                     />
                   </div>
+                  {busyKey === 'submit' && (
+                    <GuildProgressBar compact label="Uploading evidence and queuing review..." />
+                  )}
                   <div className="flex justify-end gap-2.5 pt-2">
                     <button
                       type="button"
@@ -475,9 +502,16 @@ export const QuestsPage: React.FC = () => {
                     </button>
                     <button
                       type="submit"
-                      className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                      disabled={busyKey === 'submit'}
+                      className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-70 text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
                     >
-                      Submit for Review
+                      {busyKey === 'submit' ? (
+                        <>
+                          <GuildStarSpinner size="xs" label="Submitting evidence" /> Submitting...
+                        </>
+                      ) : (
+                        'Submit for Review'
+                      )}
                     </button>
                   </div>
                 </form>
@@ -551,19 +585,39 @@ export const QuestsPage: React.FC = () => {
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
-                          onClick={() =>
-                            void reviewSubmission(sub.id, 'Changes Requested', reviewFeedback[sub.id])
-                          }
-                          className="guild-pill-btn bg-white border-2 border-[#FCA5A5] text-[#B91C1C] px-4 py-2 text-xs"
+                          disabled={busyKey === `review:${sub.id}`}
+                          onClick={async () => {
+                            setBusyKey(`review:${sub.id}`);
+                            await reviewSubmission(sub.id, 'Changes Requested', reviewFeedback[sub.id]);
+                            setBusyKey(null);
+                          }}
+                          className="guild-pill-btn bg-white border-2 border-[#FCA5A5] text-[#B91C1C] px-4 py-2 text-xs disabled:opacity-60"
                         >
-                          Request Changes
+                          {busyKey === `review:${sub.id}` ? (
+                            <>
+                              <GuildStarSpinner size="xs" label="Recording decision" /> Saving...
+                            </>
+                          ) : (
+                            'Request Changes'
+                          )}
                         </button>
                         <button
                           type="button"
-                          onClick={() => void reviewSubmission(sub.id, 'Approved', reviewFeedback[sub.id])}
-                          className="guild-pill-btn bg-[#22C55E] hover:bg-[#16A34A] text-white border-2 border-[#162447] px-5 py-2 text-xs shadow-[0_2px_0_0_#162447]"
+                          disabled={busyKey === `review:${sub.id}`}
+                          onClick={async () => {
+                            setBusyKey(`review:${sub.id}`);
+                            await reviewSubmission(sub.id, 'Approved', reviewFeedback[sub.id]);
+                            setBusyKey(null);
+                          }}
+                          className="guild-pill-btn bg-[#22C55E] hover:bg-[#16A34A] text-white border-2 border-[#162447] px-5 py-2 text-xs shadow-[0_2px_0_0_#162447] disabled:opacity-60"
                         >
-                          Approve &amp; Credit XP
+                          {busyKey === `review:${sub.id}` ? (
+                            <>
+                              <GuildStarSpinner size="xs" label="Crediting XP" /> Approving...
+                            </>
+                          ) : (
+                            'Approve & Credit XP'
+                          )}
                         </button>
                       </div>
                     </>
@@ -663,9 +717,16 @@ export const QuestsPage: React.FC = () => {
             </button>
             <button
               type="submit"
-              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+              disabled={busyKey === 'propose'}
+              className="guild-pill-btn bg-[#185ADB] text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447] disabled:opacity-70"
             >
-              Publish Quest
+              {busyKey === 'propose' ? (
+                <>
+                  <GuildStarSpinner size="xs" label="Publishing Quest" /> Publishing Quest...
+                </>
+              ) : (
+                'Publish Quest'
+              )}
             </button>
           </div>
         </form>

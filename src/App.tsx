@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-d
 import { GuildProvider, useGuild } from './context/GuildContext';
 import { Layout } from './components/layout/Layout';
 import { HomePage } from './pages/HomePage';
+import { GuildLoadingCard } from './components/ui/GuildLoaders';
 
 const GuildHallPage = lazy(() =>
   import('./pages/GuildHallPage').then((m) => ({ default: m.GuildHallPage })),
@@ -57,10 +58,11 @@ class AppErrorBoundary extends Component<
 }
 
 const PageLoader: React.FC = () => (
-  <div className="max-w-lg mx-auto px-4 py-20 text-center">
-    <div className="w-10 h-10 mx-auto rounded-full border-4 border-[#185ADB] border-t-transparent animate-spin" />
-    <p className="text-xs font-bold text-[#64748B] mt-3">Loading Guild Base module...</p>
-  </div>
+  <GuildLoadingCard
+    title="Opening Guild Base..."
+    subtitle="Preparing routes, live widgets, and community modules."
+    progressLabel="Loading Guild Base module..."
+  />
 );
 
 const ScrollToTop: React.FC = () => {
@@ -108,17 +110,11 @@ const AppRoutes: React.FC = () => {
 
   if (authLoading && hasAuthCallback) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-20 text-center">
-        <div className="guild-brutal-card p-8 bg-white space-y-3">
-          <div className="w-10 h-10 mx-auto rounded-full border-4 border-[#185ADB] border-t-transparent animate-spin" />
-          <h1 className="font-display font-black text-2xl text-[#162447]">
-            Verifying your Guild Base session...
-          </h1>
-          <p className="text-sm text-[#475569]">
-            Completing authentication and loading your Guild Passport.
-          </p>
-        </div>
-      </div>
+      <GuildLoadingCard
+        title="Verifying your Guild Base session..."
+        subtitle="Completing authentication and loading your Guild Passport."
+        progressLabel="Checking security credentials..."
+      />
     );
   }
 

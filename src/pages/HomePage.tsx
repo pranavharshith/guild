@@ -14,10 +14,13 @@ import {
 } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
 import { GuildMascotBot, MemberAvatar } from '../components/illustrations/GuildArtwork';
+import { GuildStarSpinner } from '../components/ui/GuildLoaders';
 import { WorldMapSection } from '../components/ui/WorldMapSection';
 
 export const HomePage: React.FC = () => {
   const {
+    initialHydrated,
+    isHydrating,
     quests,
     projects,
     members,
@@ -171,9 +174,17 @@ export const HomePage: React.FC = () => {
 
       {/* 2. THE GUILD IS ALIVE (Real Database Stats Strip) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-        <h2 className="font-display font-black uppercase text-xl sm:text-2xl text-[#162447] tracking-tight mb-4">
-          THE GUILD IS ALIVE
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 className="font-display font-black uppercase text-xl sm:text-2xl text-[#162447] tracking-tight">
+            THE GUILD IS ALIVE
+          </h2>
+          {(!initialHydrated || isHydrating) && (
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#DCE4F0] text-xs font-bold text-[#185ADB]">
+              <GuildStarSpinner size="xs" label="Syncing live stats" />
+              Syncing live Guild Base data...
+            </span>
+          )}
+        </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {stats.map((stat) => {
             const Icon = stat.icon;

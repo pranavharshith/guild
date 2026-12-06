@@ -99,3 +99,64 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #185ADB;
 }
+
+/* Guild Base Star Spinner & Progress Animations */
+@keyframes guild-star-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes guild-orbit-dash {
+  0% {
+    stroke-dasharray: 24 150;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 105 150;
+    stroke-dashoffset: -36;
+  }
+  100% {
+    stroke-dasharray: 24 150;
+    stroke-dashoffset: -174;
+  }
+}
+
+@keyframes guild-progress-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.guild-star-orbit-ring {
+  animation: guild-star-spin 1.6s linear infinite;
+  transform-origin: center;
+}
+
+.guild-star-orbit-arc {
+  animation: guild-orbit-dash 1.5s ease-in-out infinite;
+}
+
+.guild-star-core-spin {
+  animation: guild-star-spin 2.2s linear infinite;
+  transform-origin: 32px 32px;
+}
+
+.guild-progress-sweep {
+  animation: guild-progress-slide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guild-star-orbit-ring,
+  .guild-star-orbit-arc,
+  .guild-star-core-spin,
+  .guild-progress-sweep {
+    animation-duration: 6s;
+  }
+}
