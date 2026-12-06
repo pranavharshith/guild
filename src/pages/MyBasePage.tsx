@@ -1258,7 +1258,9 @@ export const MyBasePage: React.FC = () => {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] bg-white/90 rounded-xl p-2.5 border border-[#BFDBFE]">
                   <div>
                     <span className="text-[#64748B] block font-semibold">Build Commit</span>
-                    <strong className="font-mono text-[#162447]">{__GUILD_BUILD_INFO__.commitSha}</strong>
+                    <strong className="font-mono text-[#162447]" title={__GUILD_BUILD_INFO__.commitSha}>
+                      {__GUILD_BUILD_INFO__.commitSha.slice(0, 12)}
+                    </strong>
                   </div>
                   <div>
                     <span className="text-[#64748B] block font-semibold">Frontend Version</span>

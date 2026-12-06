@@ -35,7 +35,7 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     const htmlContent = await page.content();
     expect(htmlContent).not.toMatch(/TURNSTILE_SECRET|service_role/i);
 
-    const createBtn = page.getByRole('button', { name: /Create Account/i }).last();
+    const createBtn = page.getByRole('button', { name: /Create Account →/i });
     await expect(createBtn).toBeDisabled();
 
     await page.getByRole('button', { name: 'Sign In', exact: true }).click();

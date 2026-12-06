@@ -721,7 +721,7 @@ export const JoinPage: React.FC = () => {
                   : 'bg-white text-[#162447] border-[#DCE4F0]'
               }`}
             >
-              <UserPlus className="w-4 h-4" /> Create Account
+              <UserPlus className="w-4 h-4" /> New Member Sign Up
             </button>
             <button
               type="button"

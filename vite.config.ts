@@ -7,9 +7,9 @@ import path from 'node:path';
 
 function resolveGitCommitSha(): string {
   const envSha = (process.env.GITHUB_SHA || '').trim();
-  if (envSha) return envSha.slice(0, 12);
+  if (envSha) return envSha;
   try {
-    return execSync('git rev-parse --short=12 HEAD', { encoding: 'utf8' }).trim();
+    return execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
   } catch {
     return 'local-dev';
   }
