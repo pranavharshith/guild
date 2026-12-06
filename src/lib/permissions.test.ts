@@ -32,16 +32,31 @@ describe('Guild Role & Rank Permissions', () => {
     expect(getAssignableRoles('submaster', 'guildmaster')).toEqual([]);
   });
 
-  it('restricts regular Members from announcements while unlocking quest review at Contributor XP (1000+)', () => {
+  it('separates XP/Rank from Reviewer permission until an officer appoints the Reviewer role', () => {
     const newcomer = getGuildPermissions({ role: 'member', xp: 100 });
     expect(newcomer.canPostAnnouncements).toBe(false);
     expect(newcomer.canCreateEvents).toBe(false);
     expect(newcomer.canReviewQuests).toBe(false);
+    expect(newcomer.eligibleForReviewerRole).toBe(false);
     expect(newcomer.canPostForumThreads).toBe(true);
 
     const contributor = getGuildPermissions({ role: 'member', xp: 1050 });
     expect(contributor.rank).toBe('Contributor');
-    expect(contributor.canReviewQuests).toBe(true);
+    expect(contributor.eligibleForReviewerRole).toBe(true);
+    expect(contributor.canReviewQuests).toBe(false);
     expect(contributor.canPostAnnouncements).toBe(false);
+
+    const appointedReviewer = getGuildPermissions({ role: 'reviewer', xp: 400 });
+    expect(appointedReviewer.canReviewQuests).toBe(true);
+    expect(appointedReviewer.canPostAnnouncements).toBe(false);
+  });
+
+  it('requires dedicated handover rather than dropdown assignment for Guildmastership', () => {
+    expect(getAssignableRoles('guildmaster', 'member')).toEqual([
+      'submaster',
+      'moderator',
+      'reviewer',
+      'member',
+    ]);
   });
 });

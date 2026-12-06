@@ -82,7 +82,7 @@ export const GUILD_ROLE_META: Record<GuildRole, RoleMeta> = {
     powers: [
       'Start Discussions & Introductions with @mentions',
       'Join Quests, apply to Projects & vote in Polls',
-      'Unlock Peer Reviewer privileges at Contributor rank (1,000+ XP)',
+      'Earn Contributor rank (1,000+ XP) to apply for Reviewer appointment',
     ],
   },
 };
@@ -102,6 +102,7 @@ export function normalizeGuildRole(role?: string | null): GuildRole {
 export interface GuildPermissions {
   role: GuildRole;
   rank: RankName;
+  eligibleForReviewerRole: boolean;
   canPostAnnouncements: boolean;
   canPinPosts: boolean;
   canModeratePosts: boolean;
@@ -117,6 +118,7 @@ export function getGuildPermissions(user: Pick<UserProfile, 'role' | 'xp'> | nul
     return {
       role: 'member',
       rank: 'Newcomer',
+      eligibleForReviewerRole: false,
       canPostAnnouncements: false,
       canPinPosts: false,
       canModeratePosts: false,
@@ -132,15 +134,17 @@ export function getGuildPermissions(user: Pick<UserProfile, 'role' | 'xp'> | nul
   const rank = getRankForXp(user.xp).name;
   const isOfficer = role === 'guildmaster' || role === 'submaster' || role === 'moderator';
   const isLeadership = role === 'guildmaster' || role === 'submaster';
-  const hasReviewerRank = user.xp >= 1000;
+  const eligibleForReviewerRole = user.xp >= 1000 && role === 'member';
 
   return {
     role,
     rank,
+    eligibleForReviewerRole,
     canPostAnnouncements: isOfficer,
     canPinPosts: isOfficer,
     canModeratePosts: isOfficer,
-    canReviewQuests: isOfficer || role === 'reviewer' || hasReviewerRank,
+    // Security policy: XP measures contribution; Reviewer authority requires appointed role.
+    canReviewQuests: isOfficer || role === 'reviewer',
     canCreateEvents: isLeadership,
     canManageRoles: isLeadership,
     canTransferGuildmaster: role === 'guildmaster',
@@ -150,7 +154,8 @@ export function getGuildPermissions(user: Pick<UserProfile, 'role' | 'xp'> | nul
 
 export function getAssignableRoles(actorRole: GuildRole, targetCurrentRole: GuildRole): GuildRole[] {
   if (actorRole === 'guildmaster') {
-    return ['guildmaster', 'submaster', 'moderator', 'reviewer', 'member'];
+    // Guildmastership transfers require the dedicated two-step confirmed handover flow.
+    return ['submaster', 'moderator', 'reviewer', 'member'];
   }
   if (actorRole === 'submaster') {
     if (targetCurrentRole === 'guildmaster' || targetCurrentRole === 'submaster') {

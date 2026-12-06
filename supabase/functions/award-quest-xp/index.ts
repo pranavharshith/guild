@@ -49,11 +49,12 @@ Deno.serve(async (req: Request) => {
       global: { headers: { Authorization: authHeader } },
     });
 
-    const { submissionId, decision, feedback } = await req.json();
+    const correlationId = req.headers.get('x-correlation-id') || crypto.randomUUID();
+    const { submissionId, decision, feedback, idempotencyKey } = await req.json();
     if (!submissionId || !['Approved', 'Changes Requested'].includes(decision)) {
-      return new Response(JSON.stringify({ error: 'Invalid submissionId or decision' }), {
+      return new Response(JSON.stringify({ error: 'Invalid submissionId or decision', correlationId }), {
         status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'x-correlation-id': correlationId },
       });
     }
 
@@ -61,21 +62,24 @@ Deno.serve(async (req: Request) => {
       p_submission_id: submissionId,
       p_decision: decision,
       p_feedback: typeof feedback === 'string' ? feedback.slice(0, 1000) : '',
+      p_idempotency_key: typeof idempotencyKey === 'string' ? idempotencyKey.slice(0, 128) : null,
     });
 
     if (error) {
-      return new Response(JSON.stringify({ error: error.message }), {
+      console.error(JSON.stringify({ correlationId, operation: 'review_quest_submission', status: 'failed' }));
+      return new Response(JSON.stringify({ error: error.message, correlationId }), {
         status: 403,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'x-correlation-id': correlationId },
       });
     }
 
-    return new Response(JSON.stringify({ ok: true, result: data }), {
+    return new Response(JSON.stringify({ ok: true, result: data, correlationId }), {
       status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders, 'Content-Type': 'application/json', 'x-correlation-id': correlationId },
     });
   } catch (err) {
-    return new Response(JSON.stringify({ error: String(err) }), {
+    console.error(JSON.stringify({ operation: 'award-quest-xp', status: 'error' }));
+    return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });

@@ -1,8 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityItem,
+  AuditLogEntry,
   CollaborationInvite,
   EventRsvpStatus,
+  GovernanceTransferRequest,
   GuildEvent,
   GuildMember,
   GuildNotification,
@@ -29,6 +31,7 @@ import { INITIAL_ACTIVITY, INITIAL_POLL_OPTIONS, INITIAL_POSTS } from '../data/g
 import { getSupabaseClient, getSupabaseConfig, saveSupabaseConfig } from '../lib/supabase';
 import { getGuildAuthRedirectUrl, sanitizeExternalUrl, sanitizePlainText } from '../lib/security';
 import { getGuildPermissions, normalizeGuildRole } from '../lib/permissions';
+import { createCorrelationId, createIdempotencyKey, recordOperationLog } from '../lib/observability';
 import { extractMentions } from '../components/ui/MentionTools';
 
 interface GuildState {
@@ -55,6 +58,9 @@ interface GuildState {
   xpTransactions: XpTransaction[];
   reports: ModerationReport[];
   collaborationInvites: CollaborationInvite[];
+  auditLogs: AuditLogEntry[];
+  governanceTransfers: GovernanceTransferRequest[];
+  blockedMemberIds: string[];
   userAchievements: string[];
   monthlyMissionProgress: number;
   totalCompletedQuestsCount: number;
@@ -98,6 +104,9 @@ function buildInitialState(): GuildState {
     xpTransactions: [],
     reports: [],
     collaborationInvites: [],
+    auditLogs: [],
+    governanceTransfers: [],
+    blockedMemberIds: [],
     userAchievements: [],
     monthlyMissionProgress: 0,
     totalCompletedQuestsCount: 0,
@@ -259,6 +268,14 @@ interface GuildContextValue extends GuildState {
   ) => Promise<{ ok: boolean; error?: string }>;
   respondCollaborationInvite: (inviteId: string, status: 'Accepted' | 'Declined') => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
+  requestGuildmasterTransfer: (
+    targetProfileId: string,
+    reason?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  confirmGuildmasterTransfer: (requestId: string) => Promise<{ ok: boolean; error?: string }>;
+  blockMember: (memberId: string) => Promise<{ ok: boolean; error?: string }>;
+  unblockMember: (memberId: string) => Promise<{ ok: boolean; error?: string }>;
+  deactivateAccount: () => Promise<{ ok: boolean; error?: string }>;
   resetDemoState: () => void;
 }
 
@@ -302,7 +319,6 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [lastError, setLastError] = useState<string | null>(null);
   const [isHydrating, setIsHydrating] = useState<boolean>(false);
   const [initialHydrated, setInitialHydrated] = useState<boolean>(() => !Boolean(getSupabaseConfig()));
-  const gradualSyncTimerRef = useRef<number | null>(null);
 
   const runTrackedAction = useCallback(async <T,>(_label: string, fn: () => Promise<T>): Promise<T> => {
     return fn();
@@ -445,39 +461,66 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       let myPollVotes: { poll_id: string; option_id: string }[] = [];
       let myInvites: { id: string; sender_id: string; receiver_id: string; project_id: string | null; message: string; status: CollaborationInvite['status']; created_at: string }[] = [];
       let myReports: { id: string; target_type: ModerationReport['targetType']; target_id: string; reason: string; status: ModerationReport['status']; moderator_note: string | null; created_at: string }[] = [];
+      let myAuditLogs: { id: string; actor_id: string | null; action: string; target_type: string; target_id: string | null; created_at: string }[] = [];
+      let myTransfers: { id: string; from_profile_id: string; to_profile_id: string; reason: string; status: GovernanceTransferRequest['status']; created_at: string }[] = [];
+      let myBlockedIds: string[] = [];
 
       if (userId) {
-        const [profRes, memRes, qmRes, subRes, rsvpRes, xpRes, notifRes, myPollRes, inviteRes, repRes] =
-          await Promise.all([
-            sb.from('profiles').select('*').eq('id', userId).maybeSingle(),
-            sb.from('memberships').select('role').eq('profile_id', userId).maybeSingle(),
-            sb.from('quest_members').select('quest_id,lifecycle_status,saved').eq('member_id', userId),
-            sb.from('submissions').select('id,quest_id,member_id,notes,evidence_url,status,submitted_at').limit(50),
-            sb.from('event_rsvps').select('event_id,rsvp_status,reminder_enabled').eq('member_id', userId),
-            sb
-              .from('xp_transactions')
-              .select('id,amount,source_type,description,created_at')
-              .eq('member_id', userId)
-              .order('created_at', { ascending: false })
-              .limit(50),
-            sb
-              .from('notifications')
-              .select('id,title,detail,kind,read,created_at')
-              .eq('member_id', userId)
-              .order('created_at', { ascending: false })
-              .limit(30),
-            sb.from('poll_votes').select('poll_id,option_id').eq('profile_id', userId),
-            sb
-              .from('collaboration_invites')
-              .select('id,sender_id,receiver_id,project_id,message,status,created_at')
-              .order('created_at', { ascending: false })
-              .limit(40),
-            sb
-              .from('reports')
-              .select('id,target_type,target_id,reason,status,moderator_note,created_at')
-              .order('created_at', { ascending: false })
-              .limit(50),
-          ]);
+        const [
+          profRes,
+          memRes,
+          qmRes,
+          subRes,
+          rsvpRes,
+          xpRes,
+          notifRes,
+          myPollRes,
+          inviteRes,
+          repRes,
+          auditRes,
+          transferRes,
+          blockRes,
+        ] = await Promise.all([
+          sb.from('profiles').select('*').eq('id', userId).maybeSingle(),
+          sb.from('memberships').select('role').eq('profile_id', userId).maybeSingle(),
+          sb.from('quest_members').select('quest_id,lifecycle_status,saved').eq('member_id', userId),
+          sb.from('submissions').select('id,quest_id,member_id,notes,evidence_url,status,submitted_at').limit(50),
+          sb.from('event_rsvps').select('event_id,rsvp_status,reminder_enabled').eq('member_id', userId),
+          sb
+            .from('xp_transactions')
+            .select('id,amount,source_type,description,created_at')
+            .eq('member_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(50),
+          sb
+            .from('notifications')
+            .select('id,title,detail,kind,read,created_at')
+            .eq('member_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(30),
+          sb.from('poll_votes').select('poll_id,option_id').eq('profile_id', userId),
+          sb
+            .from('collaboration_invites')
+            .select('id,sender_id,receiver_id,project_id,message,status,created_at')
+            .order('created_at', { ascending: false })
+            .limit(40),
+          sb
+            .from('reports')
+            .select('id,target_type,target_id,reason,status,moderator_note,created_at')
+            .order('created_at', { ascending: false })
+            .limit(50),
+          sb
+            .from('audit_logs')
+            .select('id,actor_id,action,target_type,target_id,created_at')
+            .order('created_at', { ascending: false })
+            .limit(30),
+          sb
+            .from('governance_transfer_requests')
+            .select('id,from_profile_id,to_profile_id,reason,status,created_at')
+            .order('created_at', { ascending: false })
+            .limit(15),
+          sb.from('user_blocks').select('blocked_id').eq('blocker_id', userId),
+        ]);
 
         myProfileData = (profRes.data as Record<string, unknown> | null) ?? null;
         if (!myProfileData) {
@@ -501,6 +544,9 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         myPollVotes = (myPollRes.data as typeof myPollVotes) ?? [];
         myInvites = (inviteRes.data as typeof myInvites) ?? [];
         myReports = (repRes.data as typeof myReports) ?? [];
+        myAuditLogs = (auditRes.data as typeof myAuditLogs) ?? [];
+        myTransfers = (transferRes.data as typeof myTransfers) ?? [];
+        myBlockedIds = (blockRes.data ?? []).map((b: { blocked_id: string }) => b.blocked_id);
       }
 
       setState((prev) => {
@@ -844,6 +890,8 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         let nextNotifs: GuildNotification[] = [];
         let nextInvites: CollaborationInvite[] = [];
         let nextReports: ModerationReport[] = [];
+        let nextAuditLogs: AuditLogEntry[] = [];
+        let nextTransfers: GovernanceTransferRequest[] = [];
         let nextUserBadges: string[] = [];
 
         if (userId && myProfileData) {
@@ -961,6 +1009,30 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             moderatorNote: rep.moderator_note ?? undefined,
             createdAt: new Date(rep.created_at).toLocaleDateString(),
           }));
+
+          nextAuditLogs = myAuditLogs.map((a) => {
+            const actor = a.actor_id ? dbProfilesById.get(a.actor_id) : undefined;
+            return {
+              id: a.id,
+              actorId: a.actor_id,
+              actorUsername: String(actor?.username ?? (a.actor_id ? 'Officer' : 'System Admin')),
+              action: a.action,
+              targetType: a.target_type,
+              targetId: a.target_id,
+              createdAt: new Date(a.created_at).toLocaleString(),
+            };
+          });
+
+          nextTransfers = myTransfers.map((tr) => ({
+            id: tr.id,
+            fromProfileId: tr.from_profile_id,
+            fromUsername: String(dbProfilesById.get(tr.from_profile_id)?.username ?? 'Guildmaster'),
+            toProfileId: tr.to_profile_id,
+            toUsername: String(dbProfilesById.get(tr.to_profile_id)?.username ?? 'Member'),
+            reason: tr.reason,
+            status: tr.status,
+            createdAt: new Date(tr.created_at).toLocaleString(),
+          }));
         }
 
         return {
@@ -988,6 +1060,9 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           notifications: nextNotifs,
           collaborationInvites: nextInvites,
           reports: nextReports,
+          auditLogs: nextAuditLogs,
+          governanceTransfers: nextTransfers,
+          blockedMemberIds: myBlockedIds,
           userAchievements: nextUserBadges,
           totalCompletedQuestsCount: totalCompleted,
           monthlyMissionProgress: totalCompleted + nextProjects.length,
@@ -1038,23 +1113,6 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       void hydrateFromSupabase(authUserIdRef.current, authUserEmailRef.current);
     }, 350);
   }, [hydrateFromSupabase]);
-
-  /**
-   * Propagates local optimistic widget changes out to full state gradually without blocking
-   * the active widget's own progress feedback.
-   */
-  const scheduleGradualSync = useCallback(
-    (delayMs = 550) => {
-      if (gradualSyncTimerRef.current) {
-        window.clearTimeout(gradualSyncTimerRef.current);
-      }
-      gradualSyncTimerRef.current = window.setTimeout(() => {
-        gradualSyncTimerRef.current = null;
-        void hydrateFromSupabase(authUserIdRef.current, authUserEmailRef.current);
-      }, delayMs);
-    },
-    [hydrateFromSupabase],
-  );
 
   useEffect(() => {
     const sb = getSupabaseClient();
@@ -1599,11 +1657,19 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const sb = getSupabaseClient();
       if (!sb) return { ok: false, reason: 'Database unavailable.' };
 
-      const { error } = await sb.rpc('claim_quest_slot', { p_quest_id: targetQuest.dbId });
+      const corrId = createCorrelationId();
+      const idempKey = createIdempotencyKey('claim_quest_slot', targetQuest.dbId);
+      recordOperationLog(corrId, 'claim_quest_slot', 'pending', targetQuest.title);
+      const { error } = await sb.rpc('claim_quest_slot', {
+        p_quest_id: targetQuest.dbId,
+        p_idempotency_key: idempKey,
+      });
       if (error) {
+        recordOperationLog(corrId, 'claim_quest_slot', 'failed', error.message);
         setLastError(error.message);
         return { ok: false, reason: error.message };
       }
+      recordOperationLog(corrId, 'claim_quest_slot', 'confirmed', targetQuest.title);
 
       pushToast('Quest Joined!', `Slot claimed for "${targetQuest.title}".`, 'success');
       await hydrateFromSupabase(authUserId, state.currentUser?.email);
@@ -1748,15 +1814,21 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return { ok: false, error: msg };
       }
 
+      const corrId = createCorrelationId();
+      const idempKey = createIdempotencyKey('review_quest_submission', sub.dbId || sub.id);
+      recordOperationLog(corrId, 'review_quest_submission', 'pending', decision);
       const { error } = await sb.rpc('review_quest_submission', {
         p_submission_id: sub.dbId || sub.id,
         p_decision: decision,
         p_feedback: sanitizePlainText(feedback || '', 1000),
+        p_idempotency_key: idempKey,
       });
       if (error) {
+        recordOperationLog(corrId, 'review_quest_submission', 'failed', error.message);
         setLastError(error.message);
         return { ok: false, error: error.message };
       }
+      recordOperationLog(corrId, 'review_quest_submission', 'confirmed', decision);
       pushToast('Review Recorded', `Marked submission as ${decision}.`, 'success');
       await hydrateFromSupabase(authUserId, state.currentUser?.email);
       return { ok: true };
@@ -2183,11 +2255,19 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return 'Cancelled';
       }
 
-      const { data, error } = await sb.rpc('rsvp_event', { p_event_id: evt.dbId });
+      const corrId = createCorrelationId();
+      const idempKey = createIdempotencyKey('rsvp_event', evt.dbId);
+      recordOperationLog(corrId, 'rsvp_event', 'pending', evt.title);
+      const { data, error } = await sb.rpc('rsvp_event', {
+        p_event_id: evt.dbId,
+        p_idempotency_key: idempKey,
+      });
       if (error) {
+        recordOperationLog(corrId, 'rsvp_event', 'failed', error.message);
         setLastError(error.message);
         return 'Cancelled';
       }
+      recordOperationLog(corrId, 'rsvp_event', 'confirmed', evt.title);
 
       const resultStatus =
         data && typeof data === 'object' && 'status' in data
@@ -2272,33 +2352,10 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     if (data) {
-      const createdEvt: GuildEvent = {
-        id: data.slug,
-        dbId: data.id,
-        title: data.title,
-        description: data.description,
-        isoStart: data.starts_at_utc,
-        ianaTimezone: data.iana_timezone,
-        durationMinutes: data.duration_minutes,
-        isAllDay: false,
-        format: data.format as GuildEvent['format'],
-        category: data.category as GuildEvent['category'],
-        host: data.host_name,
-        hostCountry: data.host_country,
-        attendeeCount: 0,
-        capacity: data.capacity,
-        waitlistCount: 0,
-        ctaLabel: 'Join',
-        isPast: new Date(data.starts_at_utc).getTime() < Date.now(),
-      };
-      setState((prev) => ({
-        ...prev,
-        events: [...prev.events, createdEvt].sort((a, b) => a.isoStart.localeCompare(b.isoStart)),
-      }));
+      await hydrateFromSupabase(authUserId, state.currentUser?.email);
     }
 
     pushToast('Event Scheduled!', `"${cleanTitle}" is live on the Events calendar.`, 'success');
-    scheduleGradualSync(600);
     return { ok: true };
   };
 
@@ -2328,35 +2385,9 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     const mentions = extractMentions(cleanContent);
-    const optimisticId = `optimistic-${Date.now()}`;
     const resolvedTag = tag || tab.slice(0, -1);
-
-    // Local widget update first
-    const optimisticPost: GuildPost = {
-      id: optimisticId,
-      authorId: authUserId,
-      tab,
-      title: cleanTitle || undefined,
-      author: state.currentUser.username,
-      authorRole: state.currentUser.role ?? 'member',
-      country: state.currentUser.country,
-      flag: state.currentUser.flag,
-      avatarId: state.currentUser.avatarId,
-      timeAgo: 'Just now',
-      content: cleanContent,
-      mentions,
-      likes: 0,
-      likedByMe: false,
-      pinned: false,
-      reactions: {},
-      myReactions: [],
-      replies: [],
-      tag: resolvedTag,
-    };
-    setState((prev) => ({
-      ...prev,
-      posts: [optimisticPost, ...prev.posts],
-    }));
+    const corrId = createCorrelationId();
+    recordOperationLog(corrId, 'create_post', 'pending', tab);
 
     const { data: inserted, error } = await sb
       .from('posts')
@@ -2371,24 +2402,14 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .select('id')
       .single();
 
-    if (error) {
-      setState((prev) => ({
-        ...prev,
-        posts: prev.posts.filter((p) => p.id !== optimisticId),
-      }));
-      setLastError(error.message);
-      return { ok: false, error: error.message };
+    if (error || !inserted?.id) {
+      const msg = error?.message || 'Could not publish post.';
+      recordOperationLog(corrId, 'create_post', 'failed', msg);
+      setLastError(msg);
+      return { ok: false, error: msg };
     }
 
-    if (inserted?.id) {
-      setState((prev) => ({
-        ...prev,
-        posts: prev.posts.map((p) =>
-          p.id === optimisticId ? { ...p, id: inserted.id, dbId: inserted.id } : p,
-        ),
-      }));
-    }
-
+    recordOperationLog(corrId, 'create_post', 'confirmed', inserted.id);
     if (mentions.length > 0) {
       void sb.rpc('notify_post_mentions', {
         p_target_usernames: mentions,
@@ -2397,7 +2418,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
     }
 
-    scheduleGradualSync(650);
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
     return { ok: true };
   };
 
@@ -2406,22 +2427,20 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const sb = getSupabaseClient();
     if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) return;
 
-    setState((prev) => ({
-      ...prev,
-      posts: prev.posts.filter((p) => p.id !== postId),
-    }));
-
+    const corrId = createCorrelationId();
+    recordOperationLog(corrId, 'delete_post', 'pending', postId);
     const { error } = await sb
       .from('posts')
       .delete()
       .eq('id', post?.dbId || post?.id)
       .eq('author_id', authUserId);
     if (error) {
+      recordOperationLog(corrId, 'delete_post', 'failed', error.message);
       setLastError(error.message);
-      void hydrateFromSupabase(authUserId, state.currentUser?.email);
       return;
     }
-    scheduleGradualSync(500);
+    recordOperationLog(corrId, 'delete_post', 'confirmed', postId);
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
   };
 
   const togglePinPost = async (postId: string): Promise<{ ok: boolean; error?: string }> => {
@@ -2430,18 +2449,16 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
       return { ok: false, error: 'Officer authentication required.' };
     }
-    const nextPinned = !post?.pinned;
-    setState((prev) => ({
-      ...prev,
-      posts: prev.posts.map((p) => (p.id === postId ? { ...p, pinned: nextPinned } : p)),
-    }));
+    const corrId = createCorrelationId();
+    recordOperationLog(corrId, 'toggle_pin_post', 'pending', postId);
     const { error } = await sb.rpc('toggle_pin_post', { p_post_id: post?.dbId || post?.id });
     if (error) {
+      recordOperationLog(corrId, 'toggle_pin_post', 'failed', error.message);
       setLastError(error.message);
-      void hydrateFromSupabase(authUserId, state.currentUser?.email);
       return { ok: false, error: error.message };
     }
-    scheduleGradualSync(550);
+    recordOperationLog(corrId, 'toggle_pin_post', 'confirmed', postId);
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
     return { ok: true };
   };
 
@@ -2460,40 +2477,24 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const has = post?.myReactions.includes(emoji) ?? false;
     const pid = post?.dbId || post?.id;
 
-    // Optimistic card-local update first
-    setState((prev) => ({
-      ...prev,
-      posts: prev.posts.map((p) => {
-        if (p.id !== postId) return p;
-        const nextMy = has ? p.myReactions.filter((e) => e !== emoji) : [...p.myReactions, emoji];
-        const curCount = p.reactions[emoji] ?? 0;
-        const nextCount = has ? Math.max(0, curCount - 1) : curCount + 1;
-        return {
-          ...p,
-          myReactions: nextMy,
-          reactions: { ...p.reactions, [emoji]: nextCount },
-          likes: emoji === '❤️' ? nextCount : p.likes,
-          likedByMe: emoji === '❤️' ? !has : p.likedByMe,
-        };
-      }),
-    }));
+    const { error } = has
+      ? await sb
+          .from('post_reactions')
+          .delete()
+          .eq('post_id', pid)
+          .eq('profile_id', authUserId)
+          .eq('emoji', emoji)
+      : await sb.from('post_reactions').insert({
+          post_id: pid,
+          profile_id: authUserId,
+          emoji,
+        });
 
-    if (has) {
-      await sb
-        .from('post_reactions')
-        .delete()
-        .eq('post_id', pid)
-        .eq('profile_id', authUserId)
-        .eq('emoji', emoji);
-    } else {
-      await sb.from('post_reactions').insert({
-        post_id: pid,
-        profile_id: authUserId,
-        emoji,
-      });
+    if (error) {
+      setLastError(error.message);
+      return;
     }
-
-    scheduleGradualSync(600);
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
   };
 
   const addPostReply = async (postId: string, text: string) => {
@@ -2507,31 +2508,8 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     const mentions = extractMentions(cleanText);
-    const tempReplyId = `reply-${Date.now()}`;
-    setState((prev) => ({
-      ...prev,
-      posts: prev.posts.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              replies: [
-                ...p.replies,
-                {
-                  id: tempReplyId,
-                  authorId: authUserId,
-                  author: state.currentUser!.username,
-                  authorRole: state.currentUser!.role ?? 'member',
-                  flag: state.currentUser!.flag,
-                  avatarId: state.currentUser!.avatarId,
-                  text: cleanText,
-                  mentions,
-                  timeAgo: 'Just now',
-                },
-              ],
-            }
-          : p,
-      ),
-    }));
+    const corrId = createCorrelationId();
+    recordOperationLog(corrId, 'add_post_reply', 'pending', postId);
 
     const { error } = await sb.from('comments').insert({
       post_id: post?.dbId || post?.id,
@@ -2540,11 +2518,12 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       mentions,
     });
     if (error) {
+      recordOperationLog(corrId, 'add_post_reply', 'failed', error.message);
       setLastError(error.message);
-      void hydrateFromSupabase(authUserId, state.currentUser?.email);
       return;
     }
 
+    recordOperationLog(corrId, 'add_post_reply', 'confirmed', postId);
     if (mentions.length > 0) {
       void sb.rpc('notify_post_mentions', {
         p_target_usernames: mentions,
@@ -2553,26 +2532,18 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
     }
 
-    scheduleGradualSync(600);
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
   };
 
   const deleteComment = async (commentId: string) => {
     const sb = getSupabaseClient();
     if (!sb || !authUserId || !isUuid(commentId)) return;
-    setState((prev) => ({
-      ...prev,
-      posts: prev.posts.map((p) => ({
-        ...p,
-        replies: p.replies.filter((r) => r.id !== commentId),
-      })),
-    }));
     const { error } = await sb.from('comments').delete().eq('id', commentId).eq('author_id', authUserId);
     if (error) {
       setLastError(error.message);
-      void hydrateFromSupabase(authUserId, state.currentUser?.email);
       return;
     }
-    scheduleGradualSync(500);
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
   };
 
   const votePoll = async (optionId: string) => {
@@ -2583,32 +2554,22 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
 
-    const previousVoteId = state.votedPollOptionId;
-    setState((prev) => ({
-      ...prev,
-      votedPollOptionId: optionId,
-      pollOptions: prev.pollOptions.map((o) => {
-        if (o.id === optionId && previousVoteId !== optionId) return { ...o, votes: o.votes + 1 };
-        if (o.id === previousVoteId && previousVoteId !== optionId) {
-          return { ...o, votes: Math.max(0, o.votes - 1) };
-        }
-        return o;
-      }),
-    }));
-
+    const corrId = createCorrelationId();
+    recordOperationLog(corrId, 'vote_poll', 'pending', optObj.label);
     const { error } = await sb.from('poll_votes').upsert({
       poll_id: optObj.pollDbId,
       option_id: optObj.dbId,
       profile_id: authUserId,
     });
     if (error) {
+      recordOperationLog(corrId, 'vote_poll', 'failed', error.message);
       setLastError(error.message);
-      void hydrateFromSupabase(authUserId, state.currentUser?.email);
       return;
     }
 
+    recordOperationLog(corrId, 'vote_poll', 'confirmed', optObj.label);
     pushToast('Vote Recorded', `Voted for "${optObj.label}".`, 'success');
-    scheduleGradualSync(700);
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
   };
 
   const setMemberRole = async (
@@ -2619,24 +2580,120 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!sb || !authUserId || !isUuid(memberId)) {
       return { ok: false, error: 'Officer authentication required.' };
     }
+    const corrId = createCorrelationId();
+    recordOperationLog(corrId, 'set_guild_member_role', 'pending', role);
     const { error } = await sb.rpc('set_guild_member_role', {
       p_target_profile_id: memberId,
       p_new_role: role,
     });
     if (error) {
+      recordOperationLog(corrId, 'set_guild_member_role', 'failed', error.message);
       setLastError(error.message);
       return { ok: false, error: error.message };
     }
-    setState((prev) => ({
-      ...prev,
-      members: prev.members.map((m) => (m.id === memberId ? { ...m, role } : m)),
-      currentUser:
-        prev.currentUser && role === 'guildmaster'
-          ? { ...prev.currentUser, role: 'submaster' }
-          : prev.currentUser,
-    }));
+    recordOperationLog(corrId, 'set_guild_member_role', 'confirmed', role);
     pushToast('Guild Role Updated', `Updated member role to ${role}.`, 'success');
-    scheduleGradualSync(600);
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    return { ok: true };
+  };
+
+  const requestGuildmasterTransfer = async (
+    targetProfileId: string,
+    reason = '',
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(targetProfileId)) {
+      return { ok: false, error: 'Guildmaster authentication required.' };
+    }
+    const corrId = createCorrelationId();
+    recordOperationLog(corrId, 'request_guildmaster_transfer', 'pending', targetProfileId);
+    const { error } = await sb.rpc('request_guildmaster_transfer', {
+      p_target_profile_id: targetProfileId,
+      p_reason: sanitizePlainText(reason, 240),
+    });
+    if (error) {
+      recordOperationLog(corrId, 'request_guildmaster_transfer', 'failed', error.message);
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+    recordOperationLog(corrId, 'request_guildmaster_transfer', 'confirmed', targetProfileId);
+    pushToast(
+      'Handover Proposed',
+      'Pending successor acceptance or Submaster co-signature.',
+      'info',
+    );
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    return { ok: true };
+  };
+
+  const confirmGuildmasterTransfer = async (
+    requestId: string,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(requestId)) {
+      return { ok: false, error: 'Officer authentication required.' };
+    }
+    const { error } = await sb.rpc('confirm_guildmaster_transfer', {
+      p_request_id: requestId,
+    });
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+    pushToast('Guildmaster Transfer Confirmed', 'Stewardship updated cleanly.', 'success');
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    return { ok: true };
+  };
+
+  const blockMember = async (memberId: string): Promise<{ ok: boolean; error?: string }> => {
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(memberId) || memberId === authUserId) {
+      return { ok: false, error: 'Valid target member required.' };
+    }
+    const { error } = await sb.from('user_blocks').upsert({
+      blocker_id: authUserId,
+      blocked_id: memberId,
+    });
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+    pushToast('Member Blocked', 'Future collaboration invites from this member are blocked.', 'info');
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    return { ok: true };
+  };
+
+  const unblockMember = async (memberId: string): Promise<{ ok: boolean; error?: string }> => {
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(memberId)) {
+      return { ok: false, error: 'Valid target member required.' };
+    }
+    const { error } = await sb
+      .from('user_blocks')
+      .delete()
+      .eq('blocker_id', authUserId)
+      .eq('blocked_id', memberId);
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    return { ok: true };
+  };
+
+  const deactivateAccount = async (): Promise<{ ok: boolean; error?: string }> => {
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId) {
+      return { ok: false, error: 'Authentication required.' };
+    }
+    const { error } = await sb.rpc('delete_my_guild_account');
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+    await sb.auth.signOut();
+    setActiveUserId(null);
+    await hydrateFromSupabase(null);
     return { ok: true };
   };
 
@@ -2857,6 +2914,11 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         sendCollaborationInvite,
         respondCollaborationInvite,
         markAllNotificationsRead,
+        requestGuildmasterTransfer,
+        confirmGuildmasterTransfer,
+        blockMember,
+        unblockMember,
+        deactivateAccount,
         resetDemoState,
       }}
     >

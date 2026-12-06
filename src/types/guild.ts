@@ -303,6 +303,27 @@ export interface OpenTableMatch {
   weekLabel: string;
 }
 
+export interface GovernanceTransferRequest {
+  id: string;
+  fromProfileId: string;
+  fromUsername: string;
+  toProfileId: string;
+  toUsername: string;
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Cancelled' | 'Expired';
+  createdAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actorId?: string | null;
+  actorUsername: string;
+  action: string;
+  targetType: string;
+  targetId?: string | null;
+  createdAt: string;
+}
+
 export interface UserProfile {
   id: string;
   username: string;

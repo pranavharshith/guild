@@ -76,6 +76,8 @@ export const MyBasePage: React.FC = () => {
     xpTransactions,
     collaborationInvites,
     reports,
+    auditLogs,
+    governanceTransfers,
     userAchievements,
     supabaseConnected,
     supabaseUrl,
@@ -86,6 +88,9 @@ export const MyBasePage: React.FC = () => {
     respondCollaborationInvite,
     resolveReport,
     setMemberRole,
+    requestGuildmasterTransfer,
+    confirmGuildmasterTransfer,
+    deactivateAccount,
     updateProfile,
     logout,
     resetDemoState,
@@ -113,6 +118,10 @@ export const MyBasePage: React.FC = () => {
   const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
   const [rolePhase, setRolePhase] = useState<WidgetSyncPhase>('idle');
   const [roleError, setRoleError] = useState<string | null>(null);
+  const [transferTargetId, setTransferTargetId] = useState('');
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [deactivateConfirm, setDeactivateConfirm] = useState(false);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
   const envConfigured = isEnvSupabaseConfigured();
   const perms = useMemo(() => getGuildPermissions(currentUser), [currentUser]);
   const isModerator = perms.canModeratePosts;
@@ -972,6 +981,101 @@ export const MyBasePage: React.FC = () => {
                     );
                   })}
               </div>
+
+              {/* Two-Step Guildmaster Handover & Security Audit Trail */}
+              <div className="pt-4 border-t border-[#EEF2F7] space-y-4">
+                <div className="p-4 rounded-2xl bg-[#FFFBEB] border-2 border-[#FDE68A] space-y-3">
+                  <div className="font-display font-black text-sm text-[#162447]">
+                    Two-Step Guildmaster Handover
+                  </div>
+                  <p className="text-xs text-[#475569]">
+                    Leadership transfers require explicit acceptance by the successor or Submaster co-signature and are logged to the immutable Governance Audit Trail.
+                  </p>
+
+                  {governanceTransfers
+                    .filter((tr) => tr.status === 'Pending')
+                    .map((tr) => (
+                      <div
+                        key={tr.id}
+                        className="p-3 rounded-xl bg-white border border-[#FCD34D] flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <strong className="text-[#162447]">
+                            Pending transfer: @{tr.fromUsername} → @{tr.toUsername}
+                          </strong>
+                          <div className="text-[#64748B]">{tr.createdAt}</div>
+                        </div>
+                        {(perms.role === 'submaster' || tr.toProfileId === currentUser.id) && (
+                          <button
+                            type="button"
+                            disabled={transferBusy}
+                            onClick={async () => {
+                              setTransferBusy(true);
+                              await confirmGuildmasterTransfer(tr.id);
+                              setTransferBusy(false);
+                            }}
+                            className="guild-pill-btn bg-[#22C55E] text-white px-4 py-1.5 text-xs border border-[#162447]"
+                          >
+                            Confirm Handover
+                          </button>
+                        )}
+                      </div>
+                    ))}
+
+                  {perms.canTransferGuildmaster && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={transferTargetId}
+                        onChange={(e) => setTransferTargetId(e.target.value)}
+                        aria-label="Select successor for Guildmaster handover"
+                        className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs font-bold bg-white text-[#162447]"
+                      >
+                        <option value="">Choose successor member...</option>
+                        {members
+                          .filter((m) => m.id !== currentUser.id)
+                          .map((m) => (
+                            <option key={m.id} value={m.id}>
+                              @{m.username} ({GUILD_ROLE_META[normalizeGuildRole(m.role)].label})
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!transferTargetId || transferBusy}
+                        onClick={async () => {
+                          setTransferBusy(true);
+                          await requestGuildmasterTransfer(transferTargetId, 'Official Guildmaster handover');
+                          setTransferTargetId('');
+                          setTransferBusy(false);
+                        }}
+                        className="guild-pill-btn bg-[#185ADB] disabled:opacity-50 text-white px-4 py-2 text-xs border border-[#162447]"
+                      >
+                        {transferBusy ? 'Proposing...' : 'Propose Handover'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {auditLogs.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="font-display font-black text-sm uppercase text-[#162447]">
+                      Security &amp; Governance Audit Trail
+                    </h3>
+                    <div className="divide-y divide-[#EEF2F7] rounded-2xl border border-[#DCE4F0] bg-[#FFFDF8]">
+                      {auditLogs.slice(0, 8).map((entry) => (
+                        <div key={entry.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                          <span>
+                            <strong className="text-[#162447]">@{entry.actorUsername}</strong>{' '}
+                            <span className="text-[#475569]">{entry.action}</span>{' '}
+                            <span className="font-semibold text-[#185ADB]">({entry.targetType})</span>
+                          </span>
+                          <span className="text-[11px] text-[#94A3B8] shrink-0">{entry.createdAt}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1222,7 +1326,7 @@ export const MyBasePage: React.FC = () => {
                 )}
               </div>
 
-              <div className="pt-3 border-t border-[#EEF2F7] flex items-center justify-between gap-4">
+              <div className="pt-3 border-t border-[#EEF2F7] flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="font-bold text-sm text-[#162447]">Reset Local Demo Data</div>
                   <div className="text-xs text-[#64748B]">
@@ -1236,6 +1340,56 @@ export const MyBasePage: React.FC = () => {
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Reset Demo
                 </button>
+              </div>
+
+              <div className="pt-3 border-t border-[#FEE2E2] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="font-bold text-sm text-[#B91C1C]">Deactivate Account &amp; Scrub Contact Info</div>
+                    <div className="text-xs text-[#64748B]">
+                      Removes private email and hides directory visibility cleanly while preserving governance continuity.
+                    </div>
+                  </div>
+                  {!deactivateConfirm ? (
+                    <button
+                      type="button"
+                      onClick={() => setDeactivateConfirm(true)}
+                      className="guild-pill-btn bg-white border-2 border-[#FCA5A5] text-[#B91C1C] px-4 py-2 text-xs font-bold"
+                    >
+                      Deactivate Account...
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDeactivateConfirm(false)}
+                        className="px-3 py-1.5 rounded-full text-xs font-bold border border-[#DCE4F0] text-[#475569]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setDeactivateError(null);
+                          const res = await deactivateAccount();
+                          if (!res.ok) {
+                            setDeactivateError(res.error || 'Could not deactivate account.');
+                          } else {
+                            navigate('/');
+                          }
+                        }}
+                        className="px-4 py-1.5 rounded-full text-xs font-extrabold bg-[#E11D48] text-white"
+                      >
+                        Confirm Deactivation
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {deactivateError && (
+                  <p role="alert" className="text-xs font-bold text-[#DC2626]">
+                    {deactivateError}
+                  </p>
+                )}
               </div>
             </div>
           )}

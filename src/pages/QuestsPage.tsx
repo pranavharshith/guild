@@ -589,14 +589,15 @@ export const QuestsPage: React.FC = () => {
                   ) : !getGuildPermissions(currentUser).canReviewQuests ? (
                     <div className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] space-y-2">
                       <div className="text-xs font-bold text-[#92400E]">
-                        Peer Review unlocks at <strong>Reviewer / Officer role</strong> or{' '}
-                        <strong>Contributor rank (1,000 XP)</strong>.
+                        {getGuildPermissions(currentUser).eligibleForReviewerRole
+                          ? 'Contributor Rank Unlocked (1,000+ XP) — Eligible for Reviewer appointment by Guild Leadership.'
+                          : 'Peer Review requires an appointed Reviewer or Officer role (unlock eligibility at 1,000 XP).'}
                       </div>
-                      {currentUser && (
+                      {currentUser && !getGuildPermissions(currentUser).eligibleForReviewerRole && (
                         <GuildProgressBar
                           compact
                           value={Math.min(100, Math.round((currentUser.xp / 1000) * 100))}
-                          label={`Your Reviewer Unlock Progress (${currentUser.xp} / 1,000 XP)`}
+                          label={`Reviewer Eligibility Progress (${currentUser.xp} / 1,000 XP)`}
                         />
                       )}
                     </div>
