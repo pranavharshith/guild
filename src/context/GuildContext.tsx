@@ -210,12 +210,12 @@ interface GuildContextValue extends GuildState {
     decision: 'Approved' | 'Changes Requested',
     feedback?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
-  proposeQuest: (payload: NewQuestPayload) => Promise<void>;
+  proposeQuest: (payload: NewQuestPayload) => Promise<{ ok: boolean; error?: string }>;
   joinProject: (projectId: string) => Promise<void>;
   applyToProject: (projectId: string, role: string, pitch: string) => Promise<void>;
   withdrawProjectApplication: (projectId: string) => Promise<void>;
   decideProjectApplication: (projectId: string, appId: string, status: 'Accepted' | 'Declined') => Promise<void>;
-  createProject: (payload: NewProjectPayload) => Promise<void>;
+  createProject: (payload: NewProjectPayload) => Promise<{ ok: boolean; error?: string }>;
   toggleProjectTask: (projectId: string, taskId: string) => Promise<void>;
   addProjectTask: (projectId: string, title: string) => Promise<void>;
   toggleProjectMilestone: (projectId: string, milestoneId: string) => Promise<void>;
@@ -1762,53 +1762,67 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { ok: true };
     });
 
-  const proposeQuest = async (payload: NewQuestPayload) =>
-    runTrackedAction('Publishing new Quest...', async () => {
-      const sb = getSupabaseClient();
-      if (!sb || !authUserId) {
-        setLastError('Please sign in to propose a community quest.');
-        return;
-      }
+  const proposeQuest = async (payload: NewQuestPayload): Promise<{ ok: boolean; error?: string }> => {
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId) {
+      const msg = 'Please sign in to propose a community quest.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
 
-      const iconMap: Record<QuestCategory, Quest['iconType']> = {
-        Creative: 'palette',
-        Technical: 'code',
-        Social: 'handshake',
-        Knowledge: 'book',
-        Community: 'globe',
-      };
-      const slug = `quest-${Date.now()}`;
-      const cleanTitle = sanitizePlainText(payload.title, 140);
-      const cleanDesc = sanitizePlainText(payload.description, 500);
-      const { data, error } = await sb
-        .from('quests')
-        .insert({
-          slug,
-          title: cleanTitle,
-          description: cleanDesc,
-          full_brief: cleanDesc,
-          category: payload.category,
-          xp: Math.max(50, Math.min(5000, Math.round(payload.xp))),
-          max_slots: payload.maxSlots ?? null,
-          duration_label: sanitizePlainText(payload.durationLabel, 40) || 'Flexible',
-          icon_type: iconMap[payload.category],
-          deliverables: ['Share your creation or reflection with the guild', 'Tag collaborators if teamed up'],
-          proposed_by: authUserId,
-        })
-        .select('id')
-        .single();
+    const cleanTitle = sanitizePlainText(payload.title, 140);
+    const cleanDesc = sanitizePlainText(payload.description, 500);
+    if (cleanTitle.length < 2 || cleanTitle.length > 140) {
+      const msg = 'Quest title must be between 2 and 140 characters.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
+    if (cleanDesc.length < 2 || cleanDesc.length > 500) {
+      const msg = 'Quest description must be between 2 and 500 characters.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
 
-      if (error) {
-        setLastError(error.message);
-        return;
-      }
+    const iconMap: Record<QuestCategory, Quest['iconType']> = {
+      Creative: 'palette',
+      Technical: 'code',
+      Social: 'handshake',
+      Knowledge: 'book',
+      Community: 'globe',
+    };
+    const slug = `quest-${Date.now()}`;
+    const safeXp = Math.max(50, Math.min(5000, Math.round(Number(payload.xp) || 250)));
+    const safeDuration = sanitizePlainText(payload.durationLabel, 40) || 'Flexible';
+    const { data, error } = await sb
+      .from('quests')
+      .insert({
+        slug,
+        title: cleanTitle,
+        description: cleanDesc,
+        full_brief: cleanDesc,
+        category: payload.category,
+        xp: safeXp,
+        max_slots: payload.maxSlots ?? null,
+        duration_label: safeDuration,
+        icon_type: iconMap[payload.category],
+        deliverables: ['Share your creation or reflection with the guild', 'Tag collaborators if teamed up'],
+        proposed_by: authUserId,
+      })
+      .select('id')
+      .single();
 
-      if (data?.id) {
-        await sb.rpc('claim_quest_slot', { p_quest_id: data.id });
-      }
-      pushToast('Quest Proposed!', `"${cleanTitle}" is live on the Quest Board.`, 'success');
-      await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    });
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+
+    if (data?.id) {
+      await sb.rpc('claim_quest_slot', { p_quest_id: data.id });
+    }
+    pushToast('Quest Proposed!', `"${cleanTitle}" is live on the Quest Board.`, 'success');
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    return { ok: true };
+  };
 
   const joinProject = async (projectId: string) =>
     runTrackedAction('Joining project team...', async () => {
@@ -1908,72 +1922,92 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       await hydrateFromSupabase(authUserId, state.currentUser?.email);
     });
 
-  const createProject = async (payload: NewProjectPayload) =>
-    runTrackedAction('Launching Guild Project...', async () => {
-      const sb = getSupabaseClient();
-      if (!sb || !authUserId) {
-        setLastError('Please sign in to launch a new guild project.');
-        return;
-      }
+  const createProject = async (payload: NewProjectPayload): Promise<{ ok: boolean; error?: string }> => {
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId) {
+      const msg = 'Please sign in to launch a new guild project.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
 
-      const safeGithub = payload.githubUrl?.trim() ? sanitizeExternalUrl(payload.githubUrl) : null;
-      if (payload.githubUrl?.trim() && !safeGithub) {
-        setLastError('GitHub URL must start with https:// or http://.');
-        return;
-      }
+    const cleanTitle = sanitizePlainText(payload.title, 140);
+    const cleanTagline = sanitizePlainText(payload.tagline, 240);
+    const cleanDesc = sanitizePlainText(payload.description || payload.tagline, 3000);
+    if (cleanTitle.length < 2 || cleanTitle.length > 140) {
+      const msg = 'Project name must be between 2 and 140 characters.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
+    if (cleanTagline.length < 2 || cleanTagline.length > 240) {
+      const msg = 'Tagline must be between 2 and 240 characters.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
+    if (cleanDesc.length < 2 || cleanDesc.length > 3000) {
+      const msg = 'Project description must be between 2 and 3000 characters.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
 
-      const slug = `proj-${Date.now()}`;
-      const cleanTitle = sanitizePlainText(payload.title, 140);
+    const safeGithub = payload.githubUrl?.trim() ? sanitizeExternalUrl(payload.githubUrl) : null;
+    if (payload.githubUrl?.trim() && !safeGithub) {
+      const msg = 'GitHub URL must start with https:// or http://.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
 
-      const { data, error } = await sb
-        .from('projects')
-        .insert({
-          slug,
-          title: cleanTitle,
-          tagline: sanitizePlainText(payload.tagline, 240),
-          description: sanitizePlainText(payload.description, 3000),
-          domain: payload.domain,
-          status: 'Open',
-          image_url: './images/projects-banner.jpg',
-          github_url: safeGithub,
-          cross_border: payload.crossBorder,
-          looking_for: payload.lookingFor.slice(0, 8),
-          tags: [payload.domain, 'New Idea'],
-          owner_id: authUserId,
-        })
-        .select('id')
-        .single();
+    const slug = `proj-${Date.now()}`;
 
-      if (error) {
-        setLastError(error.message);
-        return;
-      }
+    const { data, error } = await sb
+      .from('projects')
+      .insert({
+        slug,
+        title: cleanTitle,
+        tagline: cleanTagline,
+        description: cleanDesc,
+        domain: payload.domain,
+        status: 'Open',
+        image_url: './images/projects-banner.jpg',
+        github_url: safeGithub,
+        cross_border: payload.crossBorder,
+        looking_for: payload.lookingFor.slice(0, 8),
+        tags: [payload.domain, 'New Idea'],
+        owner_id: authUserId,
+      })
+      .select('id')
+      .single();
 
-      if (data?.id) {
-        await sb.from('project_members').insert({
-          project_id: data.id,
-          member_id: authUserId,
-          role: 'Project Founder',
-          application_status: 'Accepted',
-        });
-        await sb.from('project_tasks').insert({
-          project_id: data.id,
-          title: 'Kickoff project brief & recruit first collaborators',
-          status: 'doing',
-          assignee_name: state.currentUser?.username ?? 'Founder',
-        });
-        await sb.from('project_milestones').insert({
-          project_id: data.id,
-          title: 'Ship v0.1 playable prototype',
-          due_date: 'Next 14 days',
-          done: false,
-          created_by: authUserId,
-        });
-      }
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
 
-      pushToast('Project Launched!', `"${cleanTitle}" is ready for collaborators.`, 'success');
-      await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    });
+    if (data?.id) {
+      await sb.from('project_members').insert({
+        project_id: data.id,
+        member_id: authUserId,
+        role: 'Project Founder',
+        application_status: 'Accepted',
+      });
+      await sb.from('project_tasks').insert({
+        project_id: data.id,
+        title: 'Kickoff project brief & recruit first collaborators',
+        status: 'doing',
+        assignee_name: state.currentUser?.username ?? 'Founder',
+      });
+      await sb.from('project_milestones').insert({
+        project_id: data.id,
+        title: 'Ship v0.1 playable prototype',
+        due_date: 'Next 14 days',
+        done: false,
+        created_by: authUserId,
+      });
+    }
+
+    pushToast('Project Launched!', `"${cleanTitle}" is ready for collaborators.`, 'success');
+    await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    return { ok: true };
+  };
 
   const toggleProjectTask = async (projectId: string, taskId: string) =>
     runTrackedAction('Updating task status...', async () => {

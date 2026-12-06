@@ -88,6 +88,7 @@ export const ProjectsPage: React.FC = () => {
   const [newGithubUrl, setNewGithubUrl] = useState('');
   const [newCrossBorder, setNewCrossBorder] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const filteredProjects = projects.filter((p) => {
     if (activeStatus !== 'All Projects' && p.status !== activeStatus) return false;
@@ -117,9 +118,18 @@ export const ProjectsPage: React.FC = () => {
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newTagline.trim() || busyAction) return;
+    if (busyAction) return;
+    setCreateError(null);
+    if (newTitle.trim().length < 2) {
+      setCreateError('Project name must be at least 2 characters.');
+      return;
+    }
+    if (newTagline.trim().length < 2) {
+      setCreateError('Tagline must be at least 2 characters.');
+      return;
+    }
     setBusyAction('create');
-    await createProject({
+    const res = await createProject({
       title: newTitle,
       tagline: newTagline,
       description: newDescription.trim() || newTagline,
@@ -132,10 +142,15 @@ export const ProjectsPage: React.FC = () => {
       crossBorder: newCrossBorder,
     });
     setBusyAction(null);
+    if (!res.ok) {
+      setCreateError(res.error || 'Could not launch project.');
+      return;
+    }
     setNewTitle('');
     setNewTagline('');
     setNewDescription('');
     setNewGithubUrl('');
+    setCreateError(null);
     setCreateOpen(false);
   };
 
@@ -884,9 +899,13 @@ export const ProjectsPage: React.FC = () => {
             <input
               type="text"
               required
+              minLength={2}
               maxLength={140}
               value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
+              onChange={(e) => {
+                setNewTitle(e.target.value);
+                if (createError) setCreateError(null);
+              }}
               placeholder="e.g. Global Soundscape Map"
               className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
             />
@@ -923,9 +942,13 @@ export const ProjectsPage: React.FC = () => {
             <input
               type="text"
               required
+              minLength={2}
               maxLength={240}
               value={newTagline}
-              onChange={(e) => setNewTagline(e.target.value)}
+              onChange={(e) => {
+                setNewTagline(e.target.value);
+                if (createError) setCreateError(null);
+              }}
               placeholder="What are we building together?"
               className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
             />
@@ -962,6 +985,11 @@ export const ProjectsPage: React.FC = () => {
             />
             Seeking cross-border collaborators across timezones
           </label>
+          {createError && (
+            <p role="alert" className="text-xs font-bold text-[#DC2626]">
+              {createError}
+            </p>
+          )}
           <div className="flex justify-end gap-2.5">
             <button
               type="button"

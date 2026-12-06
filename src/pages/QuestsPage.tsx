@@ -81,6 +81,7 @@ export const QuestsPage: React.FC = () => {
   const [newDuration, setNewDuration] = useState('48 Hours');
   const [newXp, setNewXp] = useState(350);
   const [newSlots, setNewSlots] = useState<string>('');
+  const [proposeError, setProposeError] = useState<string | null>(null);
 
   const filteredQuests =
     selectedCategory === 'All' ? quests : quests.filter((q) => q.category === selectedCategory);
@@ -112,9 +113,18 @@ export const QuestsPage: React.FC = () => {
 
   const handleProposeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newDesc.trim() || busyKey) return;
+    if (busyKey) return;
+    setProposeError(null);
+    if (newTitle.trim().length < 2) {
+      setProposeError('Quest title must be at least 2 characters.');
+      return;
+    }
+    if (newDesc.trim().length < 2) {
+      setProposeError('Quest description must be at least 2 characters.');
+      return;
+    }
     setBusyKey('propose');
-    await proposeQuest({
+    const res = await proposeQuest({
       title: newTitle,
       description: newDesc,
       category: newCat,
@@ -123,9 +133,14 @@ export const QuestsPage: React.FC = () => {
       maxSlots: newSlots ? Number(newSlots) : undefined,
     });
     setBusyKey(null);
+    if (!res.ok) {
+      setProposeError(res.error || 'Could not publish quest.');
+      return;
+    }
     setNewTitle('');
     setNewDesc('');
     setNewSlots('');
+    setProposeError(null);
     setProposeOpen(false);
   };
 
@@ -653,12 +668,20 @@ export const QuestsPage: React.FC = () => {
       >
         <form onSubmit={handleProposeSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-[#162447] mb-1">Quest Title</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-[#162447]">Quest Title</label>
+              <span className="text-[11px] font-semibold text-[#64748B]">2-140 chars</span>
+            </div>
             <input
               type="text"
               required
+              minLength={2}
+              maxLength={140}
               value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
+              onChange={(e) => {
+                setNewTitle(e.target.value);
+                if (proposeError) setProposeError(null);
+              }}
               placeholder="e.g. Build a 1-page interactive postcard"
               className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
             />
@@ -712,16 +735,29 @@ export const QuestsPage: React.FC = () => {
             </div>
           </div>
           <div>
-            <label className="block text-xs font-bold text-[#162447] mb-1">Description</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-[#162447]">Description</label>
+              <span className="text-[11px] font-semibold text-[#64748B]">{newDesc.trim().length}/500</span>
+            </div>
             <textarea
               rows={3}
               required
+              minLength={2}
+              maxLength={500}
               value={newDesc}
-              onChange={(e) => setNewDesc(e.target.value)}
+              onChange={(e) => {
+                setNewDesc(e.target.value);
+                if (proposeError) setProposeError(null);
+              }}
               placeholder="Describe what members should create, learn, or collaborate on..."
               className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
             />
           </div>
+          {proposeError && (
+            <p role="alert" className="text-xs font-bold text-[#DC2626]">
+              {proposeError}
+            </p>
+          )}
           <div className="flex justify-end gap-2.5">
             <button
               type="button"
