@@ -211,40 +211,59 @@ export const HomePage: React.FC = () => {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {featuredQuests.map((quest, idx) => {
-            const style = questCardStyles[idx % questCardStyles.length];
-            const CardIcon = style.Icon;
-            return (
-              <Link
-                key={quest.id}
-                to="/quests"
-                className={`${style.bg} rounded-3xl p-6 text-white border-2 border-[#162447] shadow-[0_6px_0_0_#162447] hover:-translate-y-1 transition-transform flex flex-col justify-between min-h-[188px]`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className={`w-12 h-12 rounded-2xl ${style.iconBg} flex items-center justify-center`}>
-                    <CardIcon className="w-6 h-6 text-white" />
-                  </div>
-                  <span className="px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold">
-                    +{quest.xp} XP
-                  </span>
-                </div>
-
-                <div className="mt-4">
-                  <h3 className="font-display font-extrabold text-xl leading-snug">
-                    {quest.shortTitle || quest.title}
-                  </h3>
-                  <div className="mt-3 flex items-center gap-3 text-xs font-bold">
-                    <span className={`px-3 py-1 rounded-full ${style.badge}`}>{quest.category}</span>
-                    <span className="opacity-95 flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5" /> {quest.joinedCount} joined
+        {featuredQuests.length === 0 ? (
+          <div className="guild-card p-6 bg-white flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="font-display font-extrabold text-lg text-[#162447]">
+                No quests posted yet
+              </h3>
+              <p className="text-sm text-[#475569] mt-0.5">
+                Sign in with your Guild Passport to propose the very first community quest!
+              </p>
+            </div>
+            <Link
+              to="/quests"
+              className="guild-pill-btn bg-[#185ADB] text-white px-5 py-2.5 text-sm border-2 border-[#162447] shrink-0"
+            >
+              Open Quest Board →
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {featuredQuests.map((quest, idx) => {
+              const style = questCardStyles[idx % questCardStyles.length];
+              const CardIcon = style.Icon;
+              return (
+                <Link
+                  key={quest.id}
+                  to="/quests"
+                  className={`${style.bg} rounded-3xl p-6 text-white border-2 border-[#162447] shadow-[0_6px_0_0_#162447] hover:-translate-y-1 transition-transform flex flex-col justify-between min-h-[188px]`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className={`w-12 h-12 rounded-2xl ${style.iconBg} flex items-center justify-center`}>
+                      <CardIcon className="w-6 h-6 text-white" />
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold">
+                      +{quest.xp} XP
                     </span>
                   </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+
+                  <div className="mt-4">
+                    <h3 className="font-display font-extrabold text-xl leading-snug">
+                      {quest.shortTitle || quest.title}
+                    </h3>
+                    <div className="mt-3 flex items-center gap-3 text-xs font-bold">
+                      <span className={`px-3 py-1 rounded-full ${style.badge}`}>{quest.category}</span>
+                      <span className="opacity-95 flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5" /> {quest.joinedCount} joined
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* 4. BUILT BY THE GUILD + THERE IS A PLACE FOR YOU HERE */}
@@ -263,32 +282,49 @@ export const HomePage: React.FC = () => {
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 flex-1">
-              {featuredProjects.map((proj) => (
+            {featuredProjects.length === 0 ? (
+              <div className="guild-card p-6 bg-white flex-1 flex flex-col justify-center items-start gap-3">
+                <h3 className="font-display font-extrabold text-lg text-[#162447]">
+                  Ready for the first Guild Project
+                </h3>
+                <p className="text-sm text-[#475569]">
+                  Launch a collaborative project and invite builders, designers, and makers across borders.
+                </p>
                 <Link
-                  key={proj.id}
                   to="/projects"
-                  className="guild-card guild-card-interactive overflow-hidden flex flex-col bg-white"
+                  className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs border-2 border-[#162447]"
                 >
-                  <div className="aspect-[4/3] overflow-hidden bg-[#E9F2FF]">
-                    <img
-                      src={proj.image}
-                      alt={proj.title}
-                      loading="lazy"
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
-                  <div className="p-3 flex-1 flex flex-col justify-between">
-                    <div className="font-display font-extrabold text-xs sm:text-sm text-[#162447] line-clamp-2">
-                      {proj.title}
-                    </div>
-                    <div className="text-[11px] font-bold text-[#64748B] mt-1.5">
-                      {proj.domain} · {proj.memberCount} {proj.memberCount === 1 ? 'builder' : 'builders'}
-                    </div>
-                  </div>
+                  Launch a Project →
                 </Link>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 flex-1">
+                {featuredProjects.map((proj) => (
+                  <Link
+                    key={proj.id}
+                    to="/projects"
+                    className="guild-card guild-card-interactive overflow-hidden flex flex-col bg-white"
+                  >
+                    <div className="aspect-[4/3] overflow-hidden bg-[#E9F2FF]">
+                      <img
+                        src={proj.image || './images/projects-banner.jpg'}
+                        alt={proj.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                    <div className="p-3 flex-1 flex flex-col justify-between">
+                      <div className="font-display font-extrabold text-xs sm:text-sm text-[#162447] line-clamp-2">
+                        {proj.title}
+                      </div>
+                      <div className="text-[11px] font-bold text-[#64748B] mt-1.5">
+                        {proj.domain} · {proj.memberCount} {proj.memberCount === 1 ? 'builder' : 'builders'}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="lg:col-span-5 flex items-end">
@@ -331,27 +367,46 @@ export const HomePage: React.FC = () => {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-12">
-          {upcomingEvents.map((evt) => (
+        {upcomingEvents.length === 0 ? (
+          <div className="guild-card p-6 bg-white mb-12 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="font-display font-extrabold text-lg text-[#162447]">
+                No upcoming events scheduled yet
+              </h3>
+              <p className="text-sm text-[#475569] mt-0.5">
+                Community workshops, hackathons, and game nights will appear here once scheduled.
+              </p>
+            </div>
             <Link
-              key={evt.id}
               to="/events"
-              className="guild-card guild-card-interactive p-4 bg-white flex items-center gap-4"
+              className="guild-pill-btn bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] text-[#162447] px-5 py-2 text-xs font-extrabold shrink-0"
             >
-              <div className="w-14 h-14 rounded-2xl bg-[#FFF6EB] border-2 border-[#FED7AA] flex flex-col items-center justify-center shrink-0">
-                <Calendar className="w-5 h-5 text-[#EA580C]" />
-              </div>
-              <div className="min-w-0">
-                <div className="font-display font-black text-base text-[#162447] truncate">
-                  {evt.title}
-                </div>
-                <div className="text-xs font-semibold text-[#64748B] truncate">
-                  {evt.category} · {evt.attendeeCount}/{evt.capacity} going
-                </div>
-              </div>
+              View Calendar →
             </Link>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-12">
+            {upcomingEvents.map((evt) => (
+              <Link
+                key={evt.id}
+                to="/events"
+                className="guild-card guild-card-interactive p-4 bg-white flex items-center gap-4"
+              >
+                <div className="w-14 h-14 rounded-2xl bg-[#FFF6EB] border-2 border-[#FED7AA] flex flex-col items-center justify-center shrink-0">
+                  <Calendar className="w-5 h-5 text-[#EA580C]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-display font-black text-base text-[#162447] truncate">
+                    {evt.title}
+                  </div>
+                  <div className="text-xs font-semibold text-[#64748B] truncate">
+                    {evt.category} · {evt.attendeeCount}/{evt.capacity} going
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-4 mb-4">
           <h2 className="font-display font-black uppercase text-xl sm:text-2xl text-[#162447] tracking-tight">

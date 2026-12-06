@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import fs from 'node:fs/promises';
 
 const BASE = '#/';
 
@@ -9,7 +8,6 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
   }) => {
     await page.goto(`${BASE}join`, { waitUntil: 'domcontentloaded' });
 
-    // Human Verification box + Turnstile widget container should be present immediately
     const container = page.getByTestId('turnstile-container');
     await expect(container).toBeVisible();
     await expect(container.getByText('Human Verification')).toBeVisible();
@@ -17,7 +15,6 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     const signupWidget = page.locator('#cf-turnstile-signup');
     await expect(signupWidget).toBeVisible();
 
-    // Verify Cloudflare Turnstile API script is injected or rendered and response field appears
     await expect(
       page.locator('#cf-turnstile-signup input[name="cf-turnstile-response"]'),
     ).toBeAttached({ timeout: 15_000 });
@@ -26,11 +23,9 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     expect(signupBox).not.toBeNull();
     expect(signupBox!.height).toBeGreaterThanOrEqual(60);
 
-    // Registration button must stay disabled prior to Turnstile token completion
     const createBtn = page.getByRole('button', { name: /Create Account/i }).last();
     await expect(createBtn).toBeDisabled();
 
-    // Switching to Sign In must cleanly render a separate non-zero height Turnstile widget
     await page.getByRole('button', { name: 'Sign In', exact: true }).click();
     const loginWidget = page.locator('#cf-turnstile-login');
     await expect(loginWidget).toBeVisible();
@@ -47,7 +42,6 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     await expect(page.locator('#login-email')).toHaveAttribute('autocomplete', 'email');
     await expect(page.locator('#login-password')).toHaveAttribute('autocomplete', 'current-password');
 
-    // Forgot password? flow should render Turnstile cleanly and disable reset button pre-verification
     await page.getByRole('button', { name: /Forgot password\?/i }).click();
     const resetWidget = page.locator('#cf-turnstile-reset');
     await expect(resetWidget).toBeVisible();
@@ -60,7 +54,7 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     await expect(page.getByRole('button', { name: /Send Reset Link →/i })).toBeDisabled();
   });
 
-  test('Unknown route and every Guild Base page render cleanly without errors or legacy Meadow app copy', async ({
+  test('Clean fresh Guild Base pages render without errors or unrelated app references', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -70,7 +64,18 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
     await page.goto(`${BASE}projects`, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('Solstice Garden — 3D Social Space')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'PROJECTS', exact: true })).toBeVisible();
+    const projectsBody = await page.locator('main').innerText();
+    expect(projectsBody.toLowerCase()).not.toContain('meadow');
+    expect(projectsBody.toLowerCase()).not.toContain('solstice');
+    expect(projectsBody.toLowerCase()).not.toContain('optix');
+    expect(projectsBody.toLowerCase()).not.toContain('creature fusion');
+
+    await page.goto(`${BASE}quests`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'QUEST BOARD', exact: true })).toBeVisible();
+
+    await page.goto(`${BASE}events`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'EVENTS', exact: true })).toBeVisible();
 
     await page.goto(`${BASE}my-base`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -78,55 +83,22 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('Guild Hall tabs, post search, Polls display, and guest composer prompt work', async ({
+  test('Guild Hall tabs, post search, Polls clean state, and guest composer prompt work', async ({
     page,
   }) => {
     await page.goto(`${BASE}guild-hall`, { waitUntil: 'domcontentloaded' });
 
-    // Announcements tab + search input
     const searchInput = page.getByLabel('Search Guild Hall posts');
     await expect(searchInput).toBeVisible();
     await searchInput.fill('zzzz_unmatched_query');
     await expect(page.getByText(/No announcements match "zzzz_unmatched_query"/i)).toBeVisible();
     await searchInput.fill('');
 
-    // Discussions tab + guest composer state clarity
     await page.getByRole('button', { name: 'Discussions' }).click();
     await expect(page.getByRole('link', { name: /Sign In to Post/i })).toBeVisible();
 
-    // Polls tab renders active poll options prominently
     await page.getByRole('button', { name: 'Polls' }).click();
     await expect(page.getByText('ACTIVE GUILD POLL')).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Next Guild-Wide Event Theme/i })).toBeVisible();
-    for (const opt of ['Game Night', 'Hackathon', 'Art Contest', 'Other']) {
-      await expect(page.locator('button', { hasText: opt }).first()).toBeVisible();
-    }
-  });
-
-  test('Events page displays upcoming status badges and triggers real .ics download', async ({
-    page,
-  }) => {
-    await page.goto(`${BASE}events`, { waitUntil: 'domcontentloaded' });
-
-    await expect(page.getByRole('heading', { name: 'EVENTS' })).toBeVisible();
-    await expect(page.getByText('Global Game Night')).toBeVisible();
-    await expect(page.getByText('Upcoming').first()).toBeVisible();
-
-    const icsBtn = page.getByRole('button', { name: /Download \.ics calendar invite for Global Game Night/i });
-    await expect(icsBtn).toBeVisible();
-    await expect(icsBtn).toContainText('Add (.ics)');
-
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      icsBtn.click(),
-    ]);
-    expect(download.suggestedFilename()).toBe('evt-game-night.ics');
-    const filePath = await download.path();
-    expect(filePath).toBeTruthy();
-    const icsContent = await fs.readFile(filePath!, 'utf8');
-    expect(icsContent).toContain('BEGIN:VCALENDAR');
-    expect(icsContent).toContain('SUMMARY:Global Game Night');
-    expect(icsContent).toContain('END:VCALENDAR');
   });
 
   test('Footer removes placeholder Discord/Stream links and resets scrollY to 0 on Contact & Join', async ({
@@ -169,14 +141,13 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
       );
     }
 
-    // Confirm Turnstile container stays cleanly bounded within 390px viewport on Join
     const turnstileBox = await page.getByTestId('turnstile-container').boundingBox();
     expect(turnstileBox).not.toBeNull();
     expect(turnstileBox!.x).toBeGreaterThanOrEqual(0);
     expect(turnstileBox!.x + turnstileBox!.width).toBeLessThanOrEqual(390);
   });
 
-  test('Global search Command Palette opens and filters across quests, projects, and events', async ({
+  test('Global search Command Palette opens and handles empty search cleanly', async ({
     page,
   }) => {
     await page.goto(`${BASE}`, { waitUntil: 'domcontentloaded' });
@@ -185,7 +156,7 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     await expect(dialog).toBeVisible();
 
     const searchInput = dialog.getByPlaceholder(/Search quests, projects, members, events, or posts/i);
-    await searchInput.fill('Solstice');
-    await expect(dialog.getByText('Solstice Garden — 3D Social Space')).toBeVisible();
+    await searchInput.fill('zzzz_none');
+    await expect(dialog.getByText(/No matches found/i)).toBeVisible();
   });
 });

@@ -242,6 +242,23 @@ export const ProjectsPage: React.FC = () => {
       </div>
 
       {/* 2-Column Project Cards Grid */}
+      {filteredProjects.length === 0 ? (
+        <div className="guild-card p-10 bg-white text-center space-y-3">
+          <h2 className="font-display font-black text-xl text-[#162447]">
+            No projects launched yet
+          </h2>
+          <p className="text-sm text-[#475569] max-w-md mx-auto">
+            Start a new Guild Project to recruit cross-border teammates, track tasks, and ship together.
+          </p>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white px-5 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+          >
+            <Plus className="w-4 h-4" /> Launch First Project
+          </button>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filteredProjects.map((project) => {
           const isJoined = joinedProjectIds.includes(project.id);
@@ -323,6 +340,7 @@ export const ProjectsPage: React.FC = () => {
           );
         })}
       </div>
+      )}
 
       {/* Rich Project Workspace Modal */}
       <Modal

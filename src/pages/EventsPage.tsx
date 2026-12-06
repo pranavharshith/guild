@@ -165,6 +165,16 @@ export const EventsPage: React.FC = () => {
       </div>
 
       {/* Events List */}
+      {visibleEvents.length === 0 ? (
+        <div className="guild-card p-10 bg-white text-center space-y-2">
+          <h2 className="font-display font-black text-xl text-[#162447]">
+            No events scheduled yet
+          </h2>
+          <p className="text-sm text-[#475569] max-w-md mx-auto">
+            Upcoming community game nights, workshops, and buildathons will appear here with automatic local timezone conversion and .ics calendar invites.
+          </p>
+        </div>
+      ) : (
       <div className="space-y-4">
         {visibleEvents.map((evt) => {
           const { month, day } = formatDateBadge(evt.isoStart);
@@ -311,6 +321,7 @@ export const EventsPage: React.FC = () => {
           );
         })}
       </div>
+      )}
 
       {/* Bottom Timezone Banner */}
       <div className="mt-6 rounded-2xl bg-[#EEF5FF] border-2 border-[#CFE0F7] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

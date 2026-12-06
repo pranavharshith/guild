@@ -463,40 +463,36 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           dbProfilesById.set(userId, myProfileData);
         }
 
-        // Quests + real joined counts
-        const questBySlug = new Map(prev.quests.map((q) => [q.id, q]));
+        // Quests + real joined counts (always reflects live DB rows)
+        const questBySlug = new Map<string, Quest>();
         const questSlugByUuid = new Map<string, string>();
         const allQuestRows = questMembersAllRes.data ?? [];
         const totalCompleted = allQuestRows.filter((qm) => qm.lifecycle_status === 'Completed').length;
 
-        if (questsRes.data && questsRes.data.length > 0) {
-          for (const r of questsRes.data) {
-            questSlugByUuid.set(r.id, r.slug);
-            const ex = questBySlug.get(r.slug);
-            const realJoined = allQuestRows.filter((qm) => qm.quest_id === r.id).length;
-            questBySlug.set(r.slug, {
-              id: r.slug,
-              dbId: r.id,
-              title: r.title,
-              shortTitle: r.short_title ?? ex?.shortTitle,
-              description: r.description,
-              fullBrief: r.full_brief,
-              category: r.category,
-              xp: r.xp,
-              joinedCount: realJoined,
-              maxSlots: r.max_slots ?? undefined,
-              deadlineIso: r.deadline_at ?? undefined,
-              durationLabel: r.duration_label,
-              featuredColor: ex?.featuredColor,
-              iconType: r.icon_type,
-              deliverables: r.deliverables ?? [],
-            });
-          }
+        for (const r of questsRes.data ?? []) {
+          questSlugByUuid.set(r.id, r.slug);
+          const realJoined = allQuestRows.filter((qm) => qm.quest_id === r.id).length;
+          questBySlug.set(r.slug, {
+            id: r.slug,
+            dbId: r.id,
+            title: r.title,
+            shortTitle: r.short_title ?? undefined,
+            description: r.description,
+            fullBrief: r.full_brief,
+            category: r.category,
+            xp: r.xp,
+            joinedCount: realJoined,
+            maxSlots: r.max_slots ?? undefined,
+            deadlineIso: r.deadline_at ?? undefined,
+            durationLabel: r.duration_label,
+            iconType: r.icon_type,
+            deliverables: r.deliverables ?? [],
+          });
         }
         const nextQuests = Array.from(questBySlug.values());
 
         // Events + real confirmed/waitlist counts from RPC
-        const eventBySlug = new Map(prev.events.map((e) => [e.id, e]));
+        const eventBySlug = new Map<string, GuildEvent>();
         const eventSlugByUuid = new Map<string, string>();
         const eventCountsMap = new Map<string, { confirmed: number; waitlisted: number }>();
         for (const row of (eventCountsRes.data as { event_id: string; confirmed_count: number; waitlist_count: number }[] | null) ?? []) {
@@ -506,147 +502,141 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           });
         }
 
-        if (eventsRes.data && eventsRes.data.length > 0) {
-          for (const r of eventsRes.data) {
-            eventSlugByUuid.set(r.id, r.slug);
-            const ex = eventBySlug.get(r.slug);
-            const counts = eventCountsMap.get(r.id) ?? { confirmed: 0, waitlisted: 0 };
-            eventBySlug.set(r.slug, {
-              id: r.slug,
-              dbId: r.id,
-              title: r.title,
-              description: r.description,
-              isoStart: r.starts_at_utc,
-              ianaTimezone: r.iana_timezone,
-              durationMinutes: r.duration_minutes,
-              isAllDay: r.is_all_day,
-              format: r.format,
-              category: r.category,
-              host: r.host_name,
-              hostCountry: r.host_country,
-              attendeeCount: counts.confirmed,
-              capacity: r.capacity,
-              waitlistCount: counts.waitlisted,
-              ctaLabel: ex?.ctaLabel ?? 'Register',
-              isPast: new Date(r.starts_at_utc).getTime() < Date.now(),
-            });
-          }
+        for (const r of eventsRes.data ?? []) {
+          eventSlugByUuid.set(r.id, r.slug);
+          const counts = eventCountsMap.get(r.id) ?? { confirmed: 0, waitlisted: 0 };
+          eventBySlug.set(r.slug, {
+            id: r.slug,
+            dbId: r.id,
+            title: r.title,
+            description: r.description,
+            isoStart: r.starts_at_utc,
+            ianaTimezone: r.iana_timezone,
+            durationMinutes: r.duration_minutes,
+            isAllDay: r.is_all_day,
+            format: r.format,
+            category: r.category,
+            host: r.host_name,
+            hostCountry: r.host_country,
+            attendeeCount: counts.confirmed,
+            capacity: r.capacity,
+            waitlistCount: counts.waitlisted,
+            ctaLabel: 'Register',
+            isPast: new Date(r.starts_at_utc).getTime() < Date.now(),
+          });
         }
         const nextEvents = Array.from(eventBySlug.values());
 
         // Projects + real members + tasks + milestones + updates + comments
-        const projBySlug = new Map(prev.projects.map((p) => [p.id, p]));
+        const projBySlug = new Map<string, GuildProject>();
         const projSlugByUuid = new Map<string, string>();
         const projTitleByUuid = new Map<string, string>();
         const allProjMembers = projectMembersAllRes.data ?? [];
 
-        if (projectsRes.data && projectsRes.data.length > 0) {
-          for (const r of projectsRes.data) {
-            projSlugByUuid.set(r.id, r.slug);
-            projTitleByUuid.set(r.id, r.title);
-            const ex = projBySlug.get(r.slug);
-            const dbTasks = (tasksRes.data ?? [])
-              .filter((t) => t.project_id === r.id)
-              .map((t) => ({
-                id: t.id,
-                dbId: t.id,
-                title: t.title,
-                status: t.status as 'todo' | 'doing' | 'done',
-                assignee: t.assignee_name,
-              }));
+        for (const r of projectsRes.data ?? []) {
+          projSlugByUuid.set(r.id, r.slug);
+          projTitleByUuid.set(r.id, r.title);
+          const dbTasks = (tasksRes.data ?? [])
+            .filter((t) => t.project_id === r.id)
+            .map((t) => ({
+              id: t.id,
+              dbId: t.id,
+              title: t.title,
+              status: t.status as 'todo' | 'doing' | 'done',
+              assignee: t.assignee_name,
+            }));
 
-            const dbMilestones = (milestonesRes.data ?? [])
-              .filter((m) => m.project_id === r.id)
-              .map((m) => ({
-                id: m.id,
-                dbId: m.id,
-                title: m.title,
-                dueDate: m.due_date,
-                done: Boolean(m.done),
-              }));
+          const dbMilestones = (milestonesRes.data ?? [])
+            .filter((m) => m.project_id === r.id)
+            .map((m) => ({
+              id: m.id,
+              dbId: m.id,
+              title: m.title,
+              dueDate: m.due_date,
+              done: Boolean(m.done),
+            }));
 
-            const dbUpdates = (projUpdatesRes.data ?? [])
-              .filter((u) => u.project_id === r.id)
-              .map((u) => {
-                const prof = dbProfilesById.get(u.author_id);
-                return {
-                  id: u.id,
-                  dbId: u.id,
-                  author: String(prof?.username ?? 'Builder'),
-                  text: u.body,
-                  createdAt: new Date(u.created_at).toLocaleDateString(),
-                };
-              });
-
-            const dbComments = (projCommentsRes.data ?? [])
-              .filter((c) => c.project_id === r.id)
-              .map((c) => {
-                const prof = dbProfilesById.get(c.author_id);
-                return {
-                  id: c.id,
-                  dbId: c.id,
-                  authorId: c.author_id,
-                  author: String(prof?.username ?? 'Explorer'),
-                  avatarId: String(prof?.avatar_id ?? 'pranav'),
-                  countryFlag: String(prof?.flag ?? '🌍'),
-                  text: c.body,
-                  createdAt: new Date(c.created_at).toLocaleDateString(),
-                };
-              });
-
-            const dbMembers = allProjMembers.filter((m) => m.project_id === r.id);
-            const acceptedTeam = dbMembers
-              .filter((m) => m.application_status === 'Accepted')
-              .map((m) => {
-                const prof = dbProfilesById.get(m.member_id);
-                return {
-                  name: String(prof?.username ?? 'Guild Member'),
-                  role: m.role,
-                  country: String(prof?.country ?? 'Global'),
-                  flag: String(prof?.flag ?? '🌍'),
-                  avatarId: String(prof?.avatar_id ?? 'pranav'),
-                };
-              });
-            const pendingApps = dbMembers
-              .filter((m) => m.application_status === 'Pending')
-              .map((m) => {
-                const prof = dbProfilesById.get(m.member_id);
-                return {
-                  id: `${m.project_id}:${m.member_id}`,
-                  memberId: m.member_id,
-                  applicant: String(prof?.username ?? 'Explorer'),
-                  flag: String(prof?.flag ?? '🌍'),
-                  avatarId: String(prof?.avatar_id ?? 'pranav'),
-                  role: m.role,
-                  pitch: m.pitch || 'Interested in collaborating!',
-                  status: 'Pending' as const,
-                };
-              });
-
-            projBySlug.set(r.slug, {
-              id: r.slug,
-              dbId: r.id,
-              ownerId: r.owner_id ?? ex?.ownerId,
-              title: r.title,
-              tagline: r.tagline,
-              description: r.description,
-              domain: r.domain,
-              status: r.status,
-              image: r.image_url,
-              githubUrl: sanitizeExternalUrl(r.github_url) ?? sanitizeExternalUrl(ex?.githubUrl) ?? undefined,
-              demoUrl: sanitizeExternalUrl(r.demo_url) ?? sanitizeExternalUrl(ex?.demoUrl) ?? undefined,
-              memberCount: acceptedTeam.length,
-              teamMembers: acceptedTeam,
-              lookingFor: r.looking_for ?? [],
-              tags: r.tags ?? [],
-              tasks: dbTasks,
-              milestones: dbMilestones.length > 0 ? dbMilestones : ex?.milestones ?? [],
-              applications: pendingApps,
-              updates: dbUpdates,
-              comments: dbComments,
-              crossBorder: r.cross_border,
+          const dbUpdates = (projUpdatesRes.data ?? [])
+            .filter((u) => u.project_id === r.id)
+            .map((u) => {
+              const prof = dbProfilesById.get(u.author_id);
+              return {
+                id: u.id,
+                dbId: u.id,
+                author: String(prof?.username ?? 'Builder'),
+                text: u.body,
+                createdAt: new Date(u.created_at).toLocaleDateString(),
+              };
             });
-          }
+
+          const dbComments = (projCommentsRes.data ?? [])
+            .filter((c) => c.project_id === r.id)
+            .map((c) => {
+              const prof = dbProfilesById.get(c.author_id);
+              return {
+                id: c.id,
+                dbId: c.id,
+                authorId: c.author_id,
+                author: String(prof?.username ?? 'Explorer'),
+                avatarId: String(prof?.avatar_id ?? 'pranav'),
+                countryFlag: String(prof?.flag ?? '🌍'),
+                text: c.body,
+                createdAt: new Date(c.created_at).toLocaleDateString(),
+              };
+            });
+
+          const dbMembers = allProjMembers.filter((m) => m.project_id === r.id);
+          const acceptedTeam = dbMembers
+            .filter((m) => m.application_status === 'Accepted')
+            .map((m) => {
+              const prof = dbProfilesById.get(m.member_id);
+              return {
+                name: String(prof?.username ?? 'Guild Member'),
+                role: m.role,
+                country: String(prof?.country ?? 'Global'),
+                flag: String(prof?.flag ?? '🌍'),
+                avatarId: String(prof?.avatar_id ?? 'pranav'),
+              };
+            });
+          const pendingApps = dbMembers
+            .filter((m) => m.application_status === 'Pending')
+            .map((m) => {
+              const prof = dbProfilesById.get(m.member_id);
+              return {
+                id: `${m.project_id}:${m.member_id}`,
+                memberId: m.member_id,
+                applicant: String(prof?.username ?? 'Explorer'),
+                flag: String(prof?.flag ?? '🌍'),
+                avatarId: String(prof?.avatar_id ?? 'pranav'),
+                role: m.role,
+                pitch: m.pitch || 'Interested in collaborating!',
+                status: 'Pending' as const,
+              };
+            });
+
+          projBySlug.set(r.slug, {
+            id: r.slug,
+            dbId: r.id,
+            ownerId: r.owner_id ?? undefined,
+            title: r.title,
+            tagline: r.tagline,
+            description: r.description,
+            domain: r.domain,
+            status: r.status,
+            image: r.image_url || './images/projects-banner.jpg',
+            githubUrl: sanitizeExternalUrl(r.github_url) ?? undefined,
+            demoUrl: sanitizeExternalUrl(r.demo_url) ?? undefined,
+            memberCount: acceptedTeam.length,
+            teamMembers: acceptedTeam,
+            lookingFor: r.looking_for ?? [],
+            tags: r.tags ?? [],
+            tasks: dbTasks,
+            milestones: dbMilestones,
+            applications: pendingApps,
+            updates: dbUpdates,
+            comments: dbComments,
+            crossBorder: r.cross_border,
+          });
         }
         const nextProjects = Array.from(projBySlug.values());
 
@@ -758,7 +748,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ].slice(0, 8);
 
         // Active Poll from DB using safe aggregate RPC `get_poll_vote_counts`
-        let nextPollOptions = prev.pollOptions;
+        let nextPollOptions: PollOption[] = [];
         let nextVotedOptionId: string | null = null;
         const activePoll = pollsRes.data?.[0];
         if (activePoll && pollOptsRes.data && pollOptsRes.data.length > 0) {
@@ -1824,14 +1814,6 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
 
-    const domainImages: Record<GuildProject['domain'], string> = {
-      Web: './images/project-solstice.jpg',
-      Mobile: './images/project-optix.jpg',
-      Game: './images/project-interconnect.jpg',
-      AI: './images/project-creature.jpg',
-      Design: './images/project-solstice.jpg',
-      Community: './images/project-interconnect.jpg',
-    };
     const slug = `proj-${Date.now()}`;
     const cleanTitle = sanitizePlainText(payload.title, 140);
 
@@ -1844,7 +1826,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         description: sanitizePlainText(payload.description, 3000),
         domain: payload.domain,
         status: 'Open',
-        image_url: domainImages[payload.domain],
+        image_url: './images/projects-banner.jpg',
         github_url: safeGithub,
         cross_border: payload.crossBorder,
         looking_for: payload.lookingFor.slice(0, 8),

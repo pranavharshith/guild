@@ -193,6 +193,23 @@ export const QuestsPage: React.FC = () => {
       </div>
 
       {/* 2-Column Quest Cards Grid */}
+      {filteredQuests.length === 0 ? (
+        <div className="guild-card p-10 bg-white text-center space-y-3">
+          <h2 className="font-display font-black text-xl text-[#162447]">
+            No quests on the board yet
+          </h2>
+          <p className="text-sm text-[#475569] max-w-md mx-auto">
+            Be the first guild member to propose a creative, technical, or community quest!
+          </p>
+          <button
+            type="button"
+            onClick={() => setProposeOpen(true)}
+            className="guild-pill-btn bg-[#FF7A1A] hover:bg-[#E86100] text-white px-5 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+          >
+            <Plus className="w-4 h-4" /> Propose First Quest
+          </button>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filteredQuests.map((quest) => {
           const catStyle = CATEGORY_STYLE[quest.category];
@@ -325,6 +342,7 @@ export const QuestsPage: React.FC = () => {
           );
         })}
       </div>
+      )}
 
       {/* Quest Lifecycle & Submission Modal */}
       <Modal

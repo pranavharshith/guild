@@ -8,8 +8,24 @@ import {
   pickOpenTableMatch,
 } from './guildUtils';
 import { getLevelForXp, getNextRankForXp, getRankForXp } from '../data/ranks';
-import { INITIAL_EVENTS } from '../data/events';
-import { GuildMember, UserProfile } from '../types/guild';
+import { GuildEvent, GuildMember, UserProfile } from '../types/guild';
+
+const SAMPLE_EVENT: GuildEvent = {
+  id: 'evt-sample',
+  title: 'Global Game Night',
+  description: 'Community event in UTC.',
+  isoStart: '2026-12-06T12:30:00Z',
+  ianaTimezone: 'America/Toronto',
+  durationMinutes: 120,
+  format: 'Online',
+  category: 'Game Night',
+  host: 'Guild Council',
+  hostCountry: 'Canada',
+  attendeeCount: 0,
+  capacity: 250,
+  waitlistCount: 0,
+  ctaLabel: 'Join',
+};
 
 const SAMPLE_MEMBERS: GuildMember[] = [
   {
@@ -152,7 +168,7 @@ describe('Cross-Border Collaboration Engine', () => {
 
 describe('Events .ics UTC Calendar Export', () => {
   it('generates valid RFC 5545 calendar content in UTC', () => {
-    const evt = INITIAL_EVENTS[0];
+    const evt = SAMPLE_EVENT;
     const ics = generateEventIcs(evt);
     expect(ics).toContain('BEGIN:VCALENDAR');
     expect(ics).toContain(`SUMMARY:${evt.title}`);
@@ -194,7 +210,7 @@ describe('Contribution-Based Ranks & Levels', () => {
 
 describe('Google Calendar Deep Link & Timezone Overlap', () => {
   it('generates valid Google Calendar URL for an event', () => {
-    const url = generateGoogleCalendarUrl(INITIAL_EVENTS[0]);
+    const url = generateGoogleCalendarUrl(SAMPLE_EVENT);
     expect(url).toContain('https://calendar.google.com/calendar/render?');
     expect(url).toContain('action=TEMPLATE');
     expect(url).toContain('Global+Game+Night');

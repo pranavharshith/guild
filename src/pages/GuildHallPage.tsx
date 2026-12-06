@@ -598,52 +598,60 @@ export const GuildHallPage: React.FC = () => {
 
           <div className="guild-card p-5 bg-white">
             <h3 className="font-display font-black text-lg text-[#162447]">Guild Poll</h3>
-            <p className="text-sm font-bold text-[#334155] mt-1 mb-3.5">Next event theme?</p>
+            {pollOptions.length === 0 ? (
+              <p className="text-xs text-[#64748B] mt-2">
+                No active community poll right now.
+              </p>
+            ) : (
+              <>
+                <p className="text-sm font-bold text-[#334155] mt-1 mb-3.5">Next event theme?</p>
 
-            <div className="space-y-2.5">
-              {pollOptions.map((opt) => {
-                const pct = totalVotes ? Math.round((opt.votes / totalVotes) * 100) : 0;
-                const isSelected = selectedPollOption === opt.id;
-                const showResults = totalVotes > 0 || Boolean(votedPollOptionId);
-                return (
-                  <label
-                    key={opt.id}
-                    className={`block p-2.5 rounded-xl border-2 cursor-pointer transition-colors ${
-                      isSelected ? 'border-[#185ADB] bg-[#EFF6FF]' : 'border-[#E2E8F0] hover:border-[#94A3B8]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-sm font-semibold text-[#162447]">
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="radio"
-                          name="guild-sidebar-poll"
-                          checked={isSelected}
-                          onChange={() => setSelectedPollOption(opt.id)}
-                          className="accent-[#185ADB]"
-                        />
-                        <span>{opt.label}</span>
-                      </div>
-                      {showResults && <span className="text-xs font-extrabold text-[#185ADB]">{pct}%</span>}
-                    </div>
-                    {showResults && (
-                      <div className="w-full h-1.5 rounded-full bg-[#DCE4F0] mt-2 overflow-hidden">
-                        <div className="h-full bg-[#185ADB] rounded-full" style={{ width: `${pct}%` }} />
-                      </div>
-                    )}
-                  </label>
-                );
-              })}
-            </div>
+                <div className="space-y-2.5">
+                  {pollOptions.map((opt) => {
+                    const pct = totalVotes ? Math.round((opt.votes / totalVotes) * 100) : 0;
+                    const isSelected = selectedPollOption === opt.id;
+                    const showResults = totalVotes > 0 || Boolean(votedPollOptionId);
+                    return (
+                      <label
+                        key={opt.id}
+                        className={`block p-2.5 rounded-xl border-2 cursor-pointer transition-colors ${
+                          isSelected ? 'border-[#185ADB] bg-[#EFF6FF]' : 'border-[#E2E8F0] hover:border-[#94A3B8]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-sm font-semibold text-[#162447]">
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="radio"
+                              name="guild-sidebar-poll"
+                              checked={isSelected}
+                              onChange={() => setSelectedPollOption(opt.id)}
+                              className="accent-[#185ADB]"
+                            />
+                            <span>{opt.label}</span>
+                          </div>
+                          {showResults && <span className="text-xs font-extrabold text-[#185ADB]">{pct}%</span>}
+                        </div>
+                        {showResults && (
+                          <div className="w-full h-1.5 rounded-full bg-[#DCE4F0] mt-2 overflow-hidden">
+                            <div className="h-full bg-[#185ADB] rounded-full" style={{ width: `${pct}%` }} />
+                          </div>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedPollOption) void votePoll(selectedPollOption);
-              }}
-              className="w-full mt-4 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
-            >
-              {votedPollOptionId ? 'Update Vote' : 'Vote'}
-            </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedPollOption) void votePoll(selectedPollOption);
+                  }}
+                  className="w-full mt-4 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                >
+                  {votedPollOptionId ? 'Update Vote' : 'Vote'}
+                </button>
+              </>
+            )}
           </div>
         </aside>
       </div>
