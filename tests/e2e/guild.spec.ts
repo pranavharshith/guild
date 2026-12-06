@@ -94,11 +94,34 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     await expect(page.getByText(/No announcements match "zzzz_unmatched_query"/i)).toBeVisible();
     await searchInput.fill('');
 
-    await page.getByRole('button', { name: 'Discussions' }).click();
+    // Announcements displays officer-only broadcast notice
+    await expect(
+      page.getByText(/Official Announcements are restricted to/i),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Discussions' }).first().click();
     await expect(page.getByRole('link', { name: /Sign In to Post/i })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Polls' }).click();
+    await page.getByRole('button', { name: 'Introductions' }).first().click();
+    await expect(page.getByRole('link', { name: /Sign In to Post/i })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Polls' }).first().click();
     await expect(page.getByText('ACTIVE GUILD POLL')).toBeVisible();
+  });
+
+  test('Home renders vector World Map with region zoom controls and Ranks shows Governance Permissions Matrix', async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('img', { name: /Global Guild Base membership map/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Americas' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Europe & Africa' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Asia-Pacific' })).toBeVisible();
+
+    await page.goto(`${BASE}ranks`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText(/GUILD ROLES & GOVERNANCE PERMISSIONS/i)).toBeVisible();
+    await expect(page.getByText('Guildmaster').first()).toBeVisible();
+    await expect(page.getByText('Submaster').first()).toBeVisible();
   });
 
   test('Footer removes placeholder Discord/Stream links and resets scrollY to 0 on Contact & Join', async ({

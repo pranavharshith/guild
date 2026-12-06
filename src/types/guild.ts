@@ -157,7 +157,10 @@ export interface GuildMember {
   openTableOptedIn: boolean;
   joinedDate: string;
   badges: string[];
+  role?: GuildRole;
 }
+
+export type GuildRole = 'guildmaster' | 'submaster' | 'moderator' | 'reviewer' | 'member';
 
 export type RankName =
   | 'Newcomer'
@@ -191,9 +194,11 @@ export interface GuildReply {
   id: string;
   authorId?: string;
   author: string;
+  authorRole?: GuildRole;
   flag: string;
   avatarId: string;
   text: string;
+  mentions?: string[];
   timeAgo: string;
 }
 
@@ -202,12 +207,15 @@ export interface GuildPost {
   dbId?: string;
   authorId?: string;
   tab: Exclude<GuildHallTab, 'Polls' | 'Activity'>;
+  title?: string;
   author: string;
+  authorRole?: GuildRole;
   country: string;
   flag: string;
   avatarId: string;
   timeAgo: string;
   content: string;
+  mentions?: string[];
   likes: number;
   likedByMe?: boolean;
   pinned?: boolean;
@@ -313,5 +321,5 @@ export interface UserProfile {
   availableForTeam: boolean;
   isPublic: boolean;
   openTableOptedIn: boolean;
-  role?: 'member' | 'reviewer' | 'moderator' | 'council';
+  role?: GuildRole;
 }

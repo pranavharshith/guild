@@ -17,6 +17,7 @@ import { Quest, QuestCategory, QuestLifecycleStatus } from '../types/guild';
 import { QuestArtIcon, TrophyBannerArt } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
 import { GuildLoadingCard, GuildProgressBar, GuildStarSpinner } from '../components/ui/GuildLoaders';
+import { getGuildPermissions } from '../lib/permissions';
 import { sanitizeExternalUrl } from '../lib/security';
 
 const CATEGORIES: ('All' | QuestCategory)[] = [
@@ -569,6 +570,20 @@ export const QuestsPage: React.FC = () => {
                   {currentUser && sub.memberUsername === currentUser.username ? (
                     <div className="p-2.5 rounded-xl bg-[#EFF6FF] text-xs font-bold text-[#185ADB] text-center">
                       Your submission — awaiting review by another guild reviewer
+                    </div>
+                  ) : !getGuildPermissions(currentUser).canReviewQuests ? (
+                    <div className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] space-y-2">
+                      <div className="text-xs font-bold text-[#92400E]">
+                        Peer Review unlocks at <strong>Reviewer / Officer role</strong> or{' '}
+                        <strong>Contributor rank (1,000 XP)</strong>.
+                      </div>
+                      {currentUser && (
+                        <GuildProgressBar
+                          compact
+                          value={Math.min(100, Math.round((currentUser.xp / 1000) * 100))}
+                          label={`Your Reviewer Unlock Progress (${currentUser.xp} / 1,000 XP)`}
+                        />
+                      )}
                     </div>
                   ) : (
                     <>

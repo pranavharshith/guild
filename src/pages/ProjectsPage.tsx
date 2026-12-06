@@ -21,6 +21,7 @@ import { useGuild } from '../context/GuildContext';
 import { GuildProject, ProjectStatus } from '../types/guild';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
 import { GuildLoadingCard, GuildStarSpinner } from '../components/ui/GuildLoaders';
+import { MentionComposerInput, MentionText } from '../components/ui/MentionTools';
 import { Modal } from '../components/ui/Modal';
 import { RealtimeRoomChat } from '../components/ui/RealtimeRoomChat';
 import { fetchGithubRepoStats, GithubRepoStats } from '../lib/github';
@@ -45,6 +46,7 @@ export const ProjectsPage: React.FC = () => {
   const {
     currentUser,
     initialHydrated,
+    members,
     projects,
     joinedProjectIds,
     joinProject,
@@ -821,20 +823,23 @@ export const ProjectsPage: React.FC = () => {
                             {c.author} {c.countryFlag}{' '}
                             <span className="font-normal text-[#94A3B8]">· {c.createdAt}</span>
                           </div>
-                          <p className="text-[#334155] mt-0.5">{c.text}</p>
+                          <p className="text-[#334155] mt-0.5">
+                            <MentionText text={c.text} members={members} />
+                          </p>
                         </div>
                       </div>
                     ))
                   )}
                 </div>
-                <form onSubmit={handleAddComment} className="flex gap-2">
-                  <input
-                    type="text"
-                    maxLength={1000}
+                <form onSubmit={handleAddComment} className="flex gap-2 items-center">
+                  <MentionComposerInput
                     value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
-                    placeholder="Write an update or offer to help..."
-                    className="flex-1 px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
+                    onChange={setCommentText}
+                    members={members}
+                    maxLength={1000}
+                    placeholder="Write an update or tag a teammate with @username..."
+                    ariaLabel="Project team discussion comment"
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
                   />
                   <button
                     type="submit"

@@ -8,6 +8,7 @@ import {
   Calendar,
   CheckCircle2,
   Compass,
+  Crown,
   Database,
   Download,
   FolderKanban,
@@ -19,6 +20,7 @@ import {
   Sparkles,
   Star,
   User,
+  Users,
 } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
 import { ACHIEVEMENT_BADGES, getNextRankForXp, getRankForXp } from '../data/ranks';
@@ -26,8 +28,22 @@ import { COUNTRIES_LIST } from '../data/members';
 import { computeProfileCompletion } from '../lib/guildUtils';
 import { downloadGuildPassportPng } from '../lib/passportExport';
 import { isEnvSupabaseConfigured } from '../lib/supabase';
+import { GuildRole } from '../types/guild';
+import {
+  getAssignableRoles,
+  getGuildPermissions,
+  GUILD_ROLE_META,
+  normalizeGuildRole,
+} from '../lib/permissions';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
-import { GuildLoadingCard, GuildProgressBar, GuildStarSpinner } from '../components/ui/GuildLoaders';
+import {
+  GuildLoadingCard,
+  GuildProgressBar,
+  GuildStarSpinner,
+  GuildWidgetProgress,
+  WidgetSyncPhase,
+} from '../components/ui/GuildLoaders';
+import { RoleBadge } from '../components/ui/RoleBadge';
 
 type BaseTab =
   | 'dashboard'
@@ -37,6 +53,7 @@ type BaseTab =
   | 'events'
   | 'notifications'
   | 'moderation'
+  | 'governance'
   | 'profile'
   | 'settings';
 
@@ -54,6 +71,7 @@ export const MyBasePage: React.FC = () => {
     events,
     registeredEventIds,
     activities,
+    members,
     notifications,
     xpTransactions,
     collaborationInvites,
@@ -67,6 +85,7 @@ export const MyBasePage: React.FC = () => {
     markAllNotificationsRead,
     respondCollaborationInvite,
     resolveReport,
+    setMemberRole,
     updateProfile,
     logout,
     resetDemoState,
@@ -88,9 +107,15 @@ export const MyBasePage: React.FC = () => {
   const [sbStatusMsg, setSbStatusMsg] = useState('');
   const [showAdvancedBackend, setShowAdvancedBackend] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSyncPhase, setProfileSyncPhase] = useState<WidgetSyncPhase>('idle');
   const [connectingBackend, setConnectingBackend] = useState(false);
+  const [roleSearch, setRoleSearch] = useState('');
+  const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
+  const [rolePhase, setRolePhase] = useState<WidgetSyncPhase>('idle');
+  const [roleError, setRoleError] = useState<string | null>(null);
   const envConfigured = isEnvSupabaseConfigured();
-  const isModerator = currentUser?.role === 'moderator' || currentUser?.role === 'council';
+  const perms = useMemo(() => getGuildPermissions(currentUser), [currentUser]);
+  const isModerator = perms.canModeratePosts;
   const incomingInvites = collaborationInvites.filter(
     (inv) => currentUser && inv.receiverId === currentUser.id && inv.status === 'Pending',
   );
@@ -179,6 +204,15 @@ export const MyBasePage: React.FC = () => {
           },
         ]
       : []),
+    ...(perms.canManageRoles
+      ? [
+          {
+            id: 'governance' as BaseTab,
+            label: 'Governance',
+            icon: Crown,
+          },
+        ]
+      : []),
     { id: 'profile', label: 'My Profile', icon: User },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
@@ -187,6 +221,7 @@ export const MyBasePage: React.FC = () => {
     e.preventDefault();
     if (savingProfile) return;
     setSavingProfile(true);
+    setProfileSyncPhase('saving');
     const countryObj = COUNTRIES_LIST.find((c) => c.name === countryDraft);
     const res = await updateProfile({
       displayName: displayNameDraft.trim() || currentUser.username,
@@ -205,9 +240,34 @@ export const MyBasePage: React.FC = () => {
     });
     setSavingProfile(false);
     if (res.ok) {
+      setProfileSyncPhase('propagating');
       setSavedToast(true);
+      window.setTimeout(() => {
+        setProfileSyncPhase('synced');
+        window.setTimeout(() => setProfileSyncPhase('idle'), 1300);
+      }, 450);
       setTimeout(() => setSavedToast(false), 2500);
+    } else {
+      setProfileSyncPhase('idle');
     }
+  };
+
+  const handleAssignRole = async (memberId: string, nextRole: GuildRole) => {
+    setRoleError(null);
+    setRoleBusyId(memberId);
+    setRolePhase('saving');
+    const res = await setMemberRole(memberId, nextRole);
+    setRoleBusyId(null);
+    if (!res.ok) {
+      setRolePhase('idle');
+      setRoleError(res.error || 'Could not update Guild role.');
+      return;
+    }
+    setRolePhase('propagating');
+    window.setTimeout(() => {
+      setRolePhase('synced');
+      window.setTimeout(() => setRolePhase('idle'), 1300);
+    }, 450);
   };
 
   const handleConnectSupabase = async (e: React.FormEvent) => {
@@ -286,9 +346,12 @@ export const MyBasePage: React.FC = () => {
                   <div className="flex items-center gap-4">
                     <MemberAvatar avatarId={currentUser.avatarId} size="lg" />
                     <div>
-                      <h2 className="font-display font-black text-2xl text-[#162447]">
-                        {currentUser.displayName}
-                      </h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="font-display font-black text-2xl text-[#162447]">
+                          {currentUser.displayName}
+                        </h2>
+                        <RoleBadge role={currentUser.role} hideMember={false} />
+                      </div>
                       <p className="text-sm font-bold text-[#64748B]">
                         {currentUser.flag} {currentUser.country} · {currentRank.name} · Level{' '}
                         {currentUser.level}
@@ -477,9 +540,12 @@ export const MyBasePage: React.FC = () => {
                     <div className="text-xs font-extrabold uppercase tracking-wider text-[#185ADB]">
                       GUILD PASSPORT · PORTABLE PORTFOLIO
                     </div>
-                    <h2 className="font-display font-black text-3xl text-[#162447]">
-                      {currentUser.displayName}
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display font-black text-3xl text-[#162447]">
+                        {currentUser.displayName}
+                      </h2>
+                      <RoleBadge role={currentUser.role} hideMember={false} />
+                    </div>
                     <p className="text-xs font-bold text-[#64748B]">
                       {currentUser.flag} {currentUser.country} · {currentRank.name} · Joined{' '}
                       {currentUser.joinedDate}
@@ -808,6 +874,107 @@ export const MyBasePage: React.FC = () => {
             </div>
           )}
 
+          {activeTab === 'governance' && perms.canManageRoles && (
+            <div className="guild-card p-6 bg-white space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display font-black text-2xl text-[#162447] flex items-center gap-2">
+                    <Crown className="w-6 h-6 text-[#F59E0B]" /> Guild Role Governance
+                  </h2>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Promote or update Guild roles ({GUILD_ROLE_META[perms.role].label} permissions active).
+                  </p>
+                </div>
+                <RoleBadge role={currentUser.role} hideMember={false} />
+              </div>
+
+              <input
+                type="text"
+                value={roleSearch}
+                onChange={(e) => setRoleSearch(e.target.value)}
+                placeholder="Filter members by @username or country..."
+                className="w-full px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-[#FFFDF8]"
+              />
+
+              {roleError && (
+                <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] text-xs font-bold text-[#B91C1C]">
+                  {roleError}
+                </div>
+              )}
+
+              <GuildWidgetProgress
+                phase={rolePhase}
+                savingLabel="Updating member role in Guild roster..."
+                propagatingLabel="Notifying member & updating permissions..."
+                syncedLabel="Role updated across Guild ✓"
+              />
+
+              <div className="space-y-2.5">
+                {members
+                  .filter(
+                    (m) =>
+                      !roleSearch.trim() ||
+                      `${m.username} ${m.country} ${m.role ?? 'member'}`
+                        .toLowerCase()
+                        .includes(roleSearch.trim().toLowerCase()),
+                  )
+                  .map((m) => {
+                    const memberRole = normalizeGuildRole(m.role);
+                    const isSelf = m.id === currentUser.id;
+                    const assignable = isSelf ? [] : getAssignableRoles(perms.role, memberRole);
+
+                    return (
+                      <div
+                        key={m.id}
+                        className="p-3.5 rounded-2xl border-2 border-[#DCE4F0] bg-[#FFFDF8] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3">
+                          <MemberAvatar avatarId={m.avatarId} size="sm" />
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-display font-extrabold text-sm text-[#162447]">
+                                @{m.username}
+                              </span>
+                              <RoleBadge role={memberRole} hideMember={false} compact />
+                              {isSelf && (
+                                <span className="text-[10px] font-bold text-[#64748B]">(You)</span>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#64748B]">
+                              {m.flag} {m.country} · {m.xp.toLocaleString()} XP ({m.rank})
+                            </div>
+                          </div>
+                        </div>
+
+                        {assignable.length > 0 ? (
+                          <div className="flex items-center gap-2">
+                            {roleBusyId === m.id && <GuildStarSpinner size="xs" label="Updating role" />}
+                            <select
+                              value={memberRole}
+                              disabled={roleBusyId === m.id}
+                              onChange={(e) => void handleAssignRole(m.id, e.target.value as GuildRole)}
+                              aria-label={`Role for ${m.username}`}
+                              className="px-3 py-1.5 rounded-xl border-2 border-[#DCE4F0] text-xs font-extrabold bg-white text-[#162447]"
+                            >
+                              {assignable.map((r) => (
+                                <option key={r} value={r}>
+                                  {GUILD_ROLE_META[r].label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : (
+                          <span className="text-xs font-semibold text-[#94A3B8] inline-flex items-center gap-1">
+                            <Users className="w-3.5 h-3.5" /> {isSelf ? 'Current account' : 'Protected role'}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
           {activeTab === 'profile' && (
             <form onSubmit={handleSaveProfile} className="guild-card p-6 bg-white space-y-4">
               <h2 className="font-display font-black text-2xl text-[#162447]">My Profile</h2>
@@ -884,6 +1051,12 @@ export const MyBasePage: React.FC = () => {
                   className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm bg-white"
                 />
               </div>
+              <GuildWidgetProgress
+                phase={profileSyncPhase}
+                savingLabel="Saving profile inside My Base..."
+                propagatingLabel="Syncing updates to Member Directory..."
+                syncedLabel="Profile saved & synced ✓"
+              />
               <div className="flex items-center gap-3">
                 <button
                   type="submit"

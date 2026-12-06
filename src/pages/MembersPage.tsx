@@ -17,7 +17,13 @@ import { computeCollaboratorMatches, computeTimezoneOverlap, pickOpenTableMatch 
 import { GuildMember } from '../types/guild';
 import { DirectoryTreeArt, MemberAvatar } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
-import { GuildLoadingCard, GuildStarSpinner } from '../components/ui/GuildLoaders';
+import {
+  GuildLoadingCard,
+  GuildStarSpinner,
+  GuildWidgetProgress,
+  WidgetSyncPhase,
+} from '../components/ui/GuildLoaders';
+import { RoleBadge } from '../components/ui/RoleBadge';
 import { RealtimeRoomChat } from '../components/ui/RealtimeRoomChat';
 import { downloadGuildPassportPng } from '../lib/passportExport';
 
@@ -34,12 +40,24 @@ export const MembersPage: React.FC = () => {
   const [invitedIds, setInvitedIds] = useState<string[]>([]);
   const [inviteMessage, setInviteMessage] = useState('');
   const [invitingMemberId, setInvitingMemberId] = useState<string | null>(null);
+  const [invitePhase, setInvitePhase] = useState<WidgetSyncPhase>('idle');
   const [openTableChatOpen, setOpenTableChatOpen] = useState(false);
 
   useEffect(() => {
     const paramCountry = searchParams.get('country');
     if (paramCountry) setCountryFilter(paramCountry);
   }, [searchParams]);
+
+  useEffect(() => {
+    const paramMember = searchParams.get('member');
+    if (!paramMember || members.length === 0) return;
+    const target = members.find(
+      (m) => m.username.toLowerCase() === paramMember.trim().toLowerCase(),
+    );
+    if (target) {
+      setSelectedMember(target);
+    }
+  }, [searchParams, members]);
 
   const publicMembers = useMemo(() => members.filter((m) => m.isPublic), [members]);
 
@@ -86,12 +104,22 @@ export const MembersPage: React.FC = () => {
 
   const handleInvite = async (member: GuildMember) => {
     setInvitingMemberId(member.id);
+    setInvitePhase('saving');
     const res = await sendCollaborationInvite(
       member.id,
       inviteMessage.trim() || `Hey ${member.username}, would love to collaborate on a Guild project or quest!`,
     );
     setInvitingMemberId(null);
-    if (res.ok && !invitedIds.includes(member.id)) {
+    if (!res.ok) {
+      setInvitePhase('idle');
+      return;
+    }
+    setInvitePhase('propagating');
+    window.setTimeout(() => {
+      setInvitePhase('synced');
+      window.setTimeout(() => setInvitePhase('idle'), 1200);
+    }, 450);
+    if (!invitedIds.includes(member.id)) {
       setInvitedIds((prev) => [...prev, member.id]);
       setInviteMessage('');
     }
@@ -352,9 +380,12 @@ export const MembersPage: React.FC = () => {
             >
               <MemberAvatar avatarId={member.avatarId} size="xl" />
 
-              <h2 className="font-display font-black text-xl text-[#162447] mt-3">
-                {member.username}
-              </h2>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                <h2 className="font-display font-black text-xl text-[#162447]">
+                  @{member.username}
+                </h2>
+                <RoleBadge role={member.role} compact />
+              </div>
               <div className="text-xs font-bold text-[#475569] mt-0.5">
                 {member.flag} {member.country}
               </div>
@@ -394,10 +425,13 @@ export const MembersPage: React.FC = () => {
           <div className="text-center space-y-4">
             <div className="flex flex-col items-center">
               <MemberAvatar avatarId={selectedMember.avatarId} size="xl" />
-              <h3 className="font-display font-black text-2xl text-[#162447] mt-3">
-                {selectedMember.username}
-              </h3>
-              <p className="text-sm font-bold text-[#475569]">
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <h3 className="font-display font-black text-2xl text-[#162447]">
+                  @{selectedMember.username}
+                </h3>
+                <RoleBadge role={selectedMember.role} hideMember={false} />
+              </div>
+              <p className="text-sm font-bold text-[#475569] mt-0.5">
                 {selectedMember.flag} {selectedMember.country} · {selectedMember.rank} (Level{' '}
                 {selectedMember.level})
               </p>
@@ -483,6 +517,11 @@ export const MembersPage: React.FC = () => {
                       onChange={(e) => setInviteMessage(e.target.value)}
                       placeholder="Optional note (e.g. Let's team up on a quest!)..."
                       className="w-full px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs bg-white"
+                    />
+                    <GuildWidgetProgress
+                      phase={invitePhase}
+                      savingLabel={`Sending invite to @${selectedMember.username}...`}
+                      propagatingLabel="Delivering to their Notifications..."
                     />
                     <button
                       type="button"

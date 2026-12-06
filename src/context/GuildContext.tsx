@@ -8,6 +8,7 @@ import {
   GuildNotification,
   GuildPost,
   GuildProject,
+  GuildRole,
   LiveToast,
   ModerationReport,
   PollOption,
@@ -27,6 +28,8 @@ import { INITIAL_MEMBERS } from '../data/members';
 import { INITIAL_ACTIVITY, INITIAL_POLL_OPTIONS, INITIAL_POSTS } from '../data/guildHall';
 import { getSupabaseClient, getSupabaseConfig, saveSupabaseConfig } from '../lib/supabase';
 import { getGuildAuthRedirectUrl, sanitizeExternalUrl, sanitizePlainText } from '../lib/security';
+import { getGuildPermissions, normalizeGuildRole } from '../lib/permissions';
+import { extractMentions } from '../components/ui/MentionTools';
 
 interface GuildState {
   currentUser: UserProfile | null;
@@ -151,6 +154,17 @@ interface NewProjectPayload {
   crossBorder: boolean;
 }
 
+export interface NewEventPayload {
+  title: string;
+  description: string;
+  startsAtIso: string;
+  ianaTimezone: string;
+  durationMinutes: number;
+  format: GuildEvent['format'];
+  category: GuildEvent['category'];
+  capacity: number;
+}
+
 export interface OnlineExplorer {
   username: string;
   flag: string;
@@ -164,7 +178,6 @@ interface GuildContextValue extends GuildState {
   authLoading: boolean;
   isHydrating: boolean;
   initialHydrated: boolean;
-  activeActionLabel: string | null;
   isOnline: boolean;
   onlineCount: number;
   onlineMembers: OnlineExplorer[];
@@ -212,13 +225,21 @@ interface GuildContextValue extends GuildState {
   updateProjectStatus: (projectId: string, status: ProjectStatus) => Promise<void>;
   toggleEventRegistration: (eventId: string) => Promise<EventRsvpStatus | 'Cancelled'>;
   toggleEventReminder: (eventId: string) => Promise<void>;
-  createPost: (tab: GuildPost['tab'], content: string, tag?: string) => Promise<void>;
+  createGuildEvent: (payload: NewEventPayload) => Promise<{ ok: boolean; error?: string }>;
+  createPost: (
+    tab: GuildPost['tab'],
+    content: string,
+    tag?: string,
+    title?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
   deletePost: (postId: string) => Promise<void>;
+  togglePinPost: (postId: string) => Promise<{ ok: boolean; error?: string }>;
   toggleLikePost: (postId: string) => void;
   toggleReaction: (postId: string, emoji: string) => Promise<void>;
   addPostReply: (postId: string, text: string) => Promise<void>;
   deleteComment: (commentId: string) => Promise<void>;
   votePoll: (optionId: string) => Promise<void>;
+  setMemberRole: (memberId: string, role: GuildRole) => Promise<{ ok: boolean; error?: string }>;
   submitReport: (
     targetType: ModerationReport['targetType'],
     targetId: string,
@@ -279,20 +300,12 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.location.search.includes('code=')),
   );
   const [lastError, setLastError] = useState<string | null>(null);
-  const [activeActionStack, setActiveActionStack] = useState<{ id: string; label: string }[]>([]);
   const [isHydrating, setIsHydrating] = useState<boolean>(false);
   const [initialHydrated, setInitialHydrated] = useState<boolean>(() => !Boolean(getSupabaseConfig()));
-  const activeActionLabel =
-    activeActionStack.length > 0 ? activeActionStack[activeActionStack.length - 1].label : null;
+  const gradualSyncTimerRef = useRef<number | null>(null);
 
-  const runTrackedAction = useCallback(async <T,>(label: string, fn: () => Promise<T>): Promise<T> => {
-    const id = `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setActiveActionStack((prev) => [...prev, { id, label }]);
-    try {
-      return await fn();
-    } finally {
-      setActiveActionStack((prev) => prev.filter((item) => item.id !== id));
-    }
+  const runTrackedAction = useCallback(async <T,>(_label: string, fn: () => Promise<T>): Promise<T> => {
+    return fn();
   }, []);
 
   const hydrateTimerRef = useRef<number | null>(null);
@@ -361,6 +374,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         pollOptsRes,
         pollCountsRes,
         profilesRes,
+        membershipsRes,
         postsRes,
         commentsRes,
         reactionsRes,
@@ -396,15 +410,22 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           .select('id,username,display_name,country,flag,avatar_id,bio,skills,interests,languages,available_for_team,is_public,xp,level,rank,open_table_opted_in,created_at')
           .eq('is_public', true)
           .limit(200),
+        sb.from('memberships').select('profile_id,role').limit(500),
         sb
           .from('posts')
-          .select('id,author_id,tab,content,tag,pinned,created_at')
+          .select('id,author_id,tab,title,content,mentions,tag,pinned,created_at')
+          .order('pinned', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(50),
-        sb.from('comments').select('id,post_id,author_id,content,created_at').order('created_at', { ascending: true }).limit(200),
+        sb.from('comments').select('id,post_id,author_id,content,mentions,created_at').order('created_at', { ascending: true }).limit(200),
         sb.from('post_reactions').select('post_id,profile_id,emoji').limit(500),
         sb.from('user_achievements').select('member_id,achievement_id').limit(1000),
       ]);
+
+      const roleByProfileId = new Map<string, GuildRole>();
+      for (const m of membershipsRes.data ?? []) {
+        roleByProfileId.set(String(m.profile_id), normalizeGuildRole(String(m.role ?? 'member')));
+      }
 
       let myProfileData: Record<string, unknown> | null = null;
       let myRole: UserProfile['role'] = 'member';
@@ -467,10 +488,10 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               sb.from('memberships').select('role').eq('profile_id', userId).maybeSingle(),
             ]);
             myProfileData = (retryProf.data as Record<string, unknown> | null) ?? null;
-            myRole = (retryMem.data?.role as UserProfile['role']) ?? 'member';
+            myRole = normalizeGuildRole((retryMem.data?.role as string | undefined) ?? 'member');
           }
         } else {
-          myRole = (memRes.data?.role as UserProfile['role']) ?? 'member';
+          myRole = normalizeGuildRole((memRes.data?.role as string | undefined) ?? 'member');
         }
         myQuestMembers = (qmRes.data as typeof myQuestMembers) ?? [];
         mySubmissions = (subRes.data as typeof mySubmissions) ?? [];
@@ -708,10 +729,11 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             openTableOptedIn: Boolean(p.open_table_opted_in),
             joinedDate: String(p.created_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
             badges: memberBadges && memberBadges.length > 0 ? memberBadges : ['first-spark'],
+            role: roleByProfileId.get(uid) ?? 'member',
           };
         });
 
-        // Real Guild Hall posts
+        // Real Guild Hall posts (pinned first, with role badges, titles, and @mentions)
         const nextPosts: GuildPost[] = (postsRes.data ?? []).map((p) => {
           const prof = dbProfilesById.get(p.author_id);
           const postComments = (commentsRes.data ?? [])
@@ -722,9 +744,11 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 id: c.id,
                 authorId: c.author_id,
                 author: String(cp?.username ?? 'Explorer'),
+                authorRole: roleByProfileId.get(String(c.author_id)) ?? 'member',
                 flag: String(cp?.flag ?? '🌍'),
                 avatarId: String(cp?.avatar_id ?? 'pranav'),
                 text: c.content,
+                mentions: (c as { mentions?: string[] }).mentions ?? extractMentions(c.content),
                 timeAgo: new Date(c.created_at).toLocaleDateString(),
               };
             });
@@ -735,17 +759,21 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             reactions[r.emoji] = (reactions[r.emoji] ?? 0) + 1;
             if (userId && r.profile_id === userId) myReactions.push(r.emoji);
           }
+          const rawTitle = (p as { title?: string | null }).title;
           return {
             id: p.id,
             dbId: p.id,
             authorId: p.author_id,
             tab: p.tab as GuildPost['tab'],
+            title: rawTitle ? String(rawTitle) : undefined,
             author: String(prof?.username ?? 'Explorer'),
+            authorRole: roleByProfileId.get(String(p.author_id)) ?? 'member',
             country: String(prof?.country ?? 'Global'),
             flag: String(prof?.flag ?? '🌍'),
             avatarId: String(prof?.avatar_id ?? 'pranav'),
             timeAgo: new Date(p.created_at).toLocaleDateString(),
             content: p.content,
+            mentions: (p as { mentions?: string[] }).mentions ?? extractMentions(p.content),
             likes: postReacts.filter((r) => r.emoji === '❤️').length,
             likedByMe: myReactions.includes('❤️'),
             pinned: Boolean(p.pinned),
@@ -1007,9 +1035,26 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     hydrateTimerRef.current = window.setTimeout(() => {
       hydrateTimerRef.current = null;
-      void hydrateFromSupabase(authUserIdRef.current);
+      void hydrateFromSupabase(authUserIdRef.current, authUserEmailRef.current);
     }, 350);
   }, [hydrateFromSupabase]);
+
+  /**
+   * Propagates local optimistic widget changes out to full state gradually without blocking
+   * the active widget's own progress feedback.
+   */
+  const scheduleGradualSync = useCallback(
+    (delayMs = 550) => {
+      if (gradualSyncTimerRef.current) {
+        window.clearTimeout(gradualSyncTimerRef.current);
+      }
+      gradualSyncTimerRef.current = window.setTimeout(() => {
+        gradualSyncTimerRef.current = null;
+        void hydrateFromSupabase(authUserIdRef.current, authUserEmailRef.current);
+      }, delayMs);
+    },
+    [hydrateFromSupabase],
+  );
 
   useEffect(() => {
     const sb = getSupabaseClient();
@@ -2142,139 +2187,414 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       await hydrateFromSupabase(authUserId, state.currentUser?.email);
     });
 
-  const createPost = async (tab: GuildPost['tab'], content: string, tag?: string) =>
-    runTrackedAction('Publishing post to Guild Hall...', async () => {
-      const cleanContent = sanitizePlainText(content, 2000);
-      if (!cleanContent) return;
-      const sb = getSupabaseClient();
-      if (!sb || !authUserId) {
-        setLastError('Please sign in on Join the Guild before posting in the Guild Hall.');
-        return;
-      }
+  const createGuildEvent = async (
+    payload: NewEventPayload,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const sb = getSupabaseClient();
+    const perms = getGuildPermissions(state.currentUser);
+    if (!sb || !authUserId || !perms.canCreateEvents) {
+      const msg = 'Only the Guildmaster or Submaster can schedule official Guild Events.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
+    const cleanTitle = sanitizePlainText(payload.title, 120);
+    const cleanDesc = sanitizePlainText(payload.description, 800);
+    if (cleanTitle.length < 3 || cleanDesc.length < 5) {
+      return { ok: false, error: 'Please provide an event title and short description.' };
+    }
+    const slug = `evt-${Date.now()}`;
+    const { data, error } = await sb
+      .from('events')
+      .insert({
+        slug,
+        title: cleanTitle,
+        description: cleanDesc,
+        starts_at_utc: payload.startsAtIso,
+        iana_timezone: sanitizePlainText(payload.ianaTimezone, 64) || 'UTC',
+        duration_minutes: Math.max(15, Math.min(1440, Math.round(payload.durationMinutes))),
+        is_all_day: false,
+        format: payload.format,
+        category: payload.category,
+        host_name: state.currentUser?.username || 'Guild Leadership',
+        host_country: state.currentUser?.country || 'Global',
+        capacity: Math.max(2, Math.min(5000, Math.round(payload.capacity))),
+      })
+      .select('id,slug,title,description,starts_at_utc,iana_timezone,duration_minutes,is_all_day,format,category,host_name,host_country,capacity')
+      .single();
 
-      const { error } = await sb.from('posts').insert({
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+
+    if (data) {
+      const createdEvt: GuildEvent = {
+        id: data.slug,
+        dbId: data.id,
+        title: data.title,
+        description: data.description,
+        isoStart: data.starts_at_utc,
+        ianaTimezone: data.iana_timezone,
+        durationMinutes: data.duration_minutes,
+        isAllDay: false,
+        format: data.format as GuildEvent['format'],
+        category: data.category as GuildEvent['category'],
+        host: data.host_name,
+        hostCountry: data.host_country,
+        attendeeCount: 0,
+        capacity: data.capacity,
+        waitlistCount: 0,
+        ctaLabel: 'Join',
+        isPast: new Date(data.starts_at_utc).getTime() < Date.now(),
+      };
+      setState((prev) => ({
+        ...prev,
+        events: [...prev.events, createdEvt].sort((a, b) => a.isoStart.localeCompare(b.isoStart)),
+      }));
+    }
+
+    pushToast('Event Scheduled!', `"${cleanTitle}" is live on the Events calendar.`, 'success');
+    scheduleGradualSync(600);
+    return { ok: true };
+  };
+
+  const createPost = async (
+    tab: GuildPost['tab'],
+    content: string,
+    tag?: string,
+    title?: string,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const cleanContent = sanitizePlainText(content, 2000);
+    const cleanTitle = title ? sanitizePlainText(title, 140) : undefined;
+    if (!cleanContent) {
+      return { ok: false, error: 'Please write some content before publishing.' };
+    }
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !state.currentUser) {
+      const msg = 'Please sign in on Join the Guild before posting in the Guild Hall.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
+
+    const perms = getGuildPermissions(state.currentUser);
+    if (tab === 'Announcements' && !perms.canPostAnnouncements) {
+      const msg = 'Only the Guildmaster, Submaster, or Moderators can post Official Announcements.';
+      setLastError(msg);
+      return { ok: false, error: msg };
+    }
+
+    const mentions = extractMentions(cleanContent);
+    const optimisticId = `optimistic-${Date.now()}`;
+    const resolvedTag = tag || tab.slice(0, -1);
+
+    // Local widget update first
+    const optimisticPost: GuildPost = {
+      id: optimisticId,
+      authorId: authUserId,
+      tab,
+      title: cleanTitle || undefined,
+      author: state.currentUser.username,
+      authorRole: state.currentUser.role ?? 'member',
+      country: state.currentUser.country,
+      flag: state.currentUser.flag,
+      avatarId: state.currentUser.avatarId,
+      timeAgo: 'Just now',
+      content: cleanContent,
+      mentions,
+      likes: 0,
+      likedByMe: false,
+      pinned: false,
+      reactions: {},
+      myReactions: [],
+      replies: [],
+      tag: resolvedTag,
+    };
+    setState((prev) => ({
+      ...prev,
+      posts: [optimisticPost, ...prev.posts],
+    }));
+
+    const { data: inserted, error } = await sb
+      .from('posts')
+      .insert({
         author_id: authUserId,
         tab,
+        title: cleanTitle || null,
         content: cleanContent,
-        tag: tag || tab.slice(0, -1),
+        mentions,
+        tag: resolvedTag,
+      })
+      .select('id')
+      .single();
+
+    if (error) {
+      setState((prev) => ({
+        ...prev,
+        posts: prev.posts.filter((p) => p.id !== optimisticId),
+      }));
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+
+    if (inserted?.id) {
+      setState((prev) => ({
+        ...prev,
+        posts: prev.posts.map((p) =>
+          p.id === optimisticId ? { ...p, id: inserted.id, dbId: inserted.id } : p,
+        ),
+      }));
+    }
+
+    if (mentions.length > 0) {
+      void sb.rpc('notify_post_mentions', {
+        p_target_usernames: mentions,
+        p_context: cleanTitle || cleanContent,
+        p_tab: tab,
       });
-      if (error) {
-        setLastError(error.message);
-        return;
-      }
+    }
 
-      await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    });
+    scheduleGradualSync(650);
+    return { ok: true };
+  };
 
-  const deletePost = async (postId: string) =>
-    runTrackedAction('Removing post...', async () => {
-      const post = state.posts.find((p) => p.id === postId);
-      const sb = getSupabaseClient();
-      if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) return;
+  const deletePost = async (postId: string) => {
+    const post = state.posts.find((p) => p.id === postId);
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) return;
 
-      const { error } = await sb
-        .from('posts')
-        .delete()
-        .eq('id', post?.dbId || post?.id)
-        .eq('author_id', authUserId);
-      if (error) {
-        setLastError(error.message);
-        return;
-      }
-      await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    });
+    setState((prev) => ({
+      ...prev,
+      posts: prev.posts.filter((p) => p.id !== postId),
+    }));
+
+    const { error } = await sb
+      .from('posts')
+      .delete()
+      .eq('id', post?.dbId || post?.id)
+      .eq('author_id', authUserId);
+    if (error) {
+      setLastError(error.message);
+      void hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return;
+    }
+    scheduleGradualSync(500);
+  };
+
+  const togglePinPost = async (postId: string): Promise<{ ok: boolean; error?: string }> => {
+    const post = state.posts.find((p) => p.id === postId);
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
+      return { ok: false, error: 'Officer authentication required.' };
+    }
+    const nextPinned = !post?.pinned;
+    setState((prev) => ({
+      ...prev,
+      posts: prev.posts.map((p) => (p.id === postId ? { ...p, pinned: nextPinned } : p)),
+    }));
+    const { error } = await sb.rpc('toggle_pin_post', { p_post_id: post?.dbId || post?.id });
+    if (error) {
+      setLastError(error.message);
+      void hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return { ok: false, error: error.message };
+    }
+    scheduleGradualSync(550);
+    return { ok: true };
+  };
 
   const toggleLikePost = (postId: string) => {
     void toggleReaction(postId, '❤️');
   };
 
-  const toggleReaction = async (postId: string, emoji: string) =>
-    runTrackedAction('Updating reaction...', async () => {
-      const post = state.posts.find((p) => p.id === postId);
-      const sb = getSupabaseClient();
-      if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
-        setLastError('Please sign in to react to Guild Hall posts.');
-        return;
-      }
+  const toggleReaction = async (postId: string, emoji: string) => {
+    const post = state.posts.find((p) => p.id === postId);
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
+      setLastError('Please sign in to react to Guild Hall posts.');
+      return;
+    }
 
-      const has = post?.myReactions.includes(emoji) ?? false;
-      const pid = post?.dbId || post?.id;
-      if (has) {
-        await sb
-          .from('post_reactions')
-          .delete()
-          .eq('post_id', pid)
-          .eq('profile_id', authUserId)
-          .eq('emoji', emoji);
-      } else {
-        await sb.from('post_reactions').insert({
-          post_id: pid,
-          profile_id: authUserId,
-          emoji,
-        });
-      }
+    const has = post?.myReactions.includes(emoji) ?? false;
+    const pid = post?.dbId || post?.id;
 
-      await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    });
+    // Optimistic card-local update first
+    setState((prev) => ({
+      ...prev,
+      posts: prev.posts.map((p) => {
+        if (p.id !== postId) return p;
+        const nextMy = has ? p.myReactions.filter((e) => e !== emoji) : [...p.myReactions, emoji];
+        const curCount = p.reactions[emoji] ?? 0;
+        const nextCount = has ? Math.max(0, curCount - 1) : curCount + 1;
+        return {
+          ...p,
+          myReactions: nextMy,
+          reactions: { ...p.reactions, [emoji]: nextCount },
+          likes: emoji === '❤️' ? nextCount : p.likes,
+          likedByMe: emoji === '❤️' ? !has : p.likedByMe,
+        };
+      }),
+    }));
 
-  const addPostReply = async (postId: string, text: string) =>
-    runTrackedAction('Posting reply...', async () => {
-      const cleanText = sanitizePlainText(text, 1000);
-      if (!cleanText) return;
-      const post = state.posts.find((p) => p.id === postId);
-      const sb = getSupabaseClient();
-      if (!sb || !authUserId || !isUuid(post?.dbId || post?.id)) {
-        setLastError('Please sign in to reply in the Guild Hall.');
-        return;
-      }
-
-      const { error } = await sb.from('comments').insert({
-        post_id: post?.dbId || post?.id,
-        author_id: authUserId,
-        content: cleanText,
-      });
-      if (error) {
-        setLastError(error.message);
-        return;
-      }
-
-      await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    });
-
-  const deleteComment = async (commentId: string) =>
-    runTrackedAction('Deleting reply...', async () => {
-      const sb = getSupabaseClient();
-      if (!sb || !authUserId || !isUuid(commentId)) return;
-      const { error } = await sb.from('comments').delete().eq('id', commentId).eq('author_id', authUserId);
-      if (error) {
-        setLastError(error.message);
-        return;
-      }
-      await hydrateFromSupabase(authUserId, state.currentUser?.email);
-    });
-
-  const votePoll = async (optionId: string) =>
-    runTrackedAction('Recording Guild Poll vote...', async () => {
-      const optObj = state.pollOptions.find((o) => o.id === optionId);
-      const sb = getSupabaseClient();
-      if (!sb || !authUserId || !isUuid(optObj?.pollDbId) || !isUuid(optObj?.dbId)) {
-        setLastError('Please sign in to vote in the Guild Poll.');
-        return;
-      }
-
-      const { error } = await sb.from('poll_votes').upsert({
-        poll_id: optObj.pollDbId,
-        option_id: optObj.dbId,
+    if (has) {
+      await sb
+        .from('post_reactions')
+        .delete()
+        .eq('post_id', pid)
+        .eq('profile_id', authUserId)
+        .eq('emoji', emoji);
+    } else {
+      await sb.from('post_reactions').insert({
+        post_id: pid,
         profile_id: authUserId,
+        emoji,
       });
-      if (error) {
-        setLastError(error.message);
-        return;
-      }
+    }
 
-      pushToast('Vote Recorded', `Voted for "${optObj.label}".`, 'success');
-      await hydrateFromSupabase(authUserId, state.currentUser?.email);
+    scheduleGradualSync(600);
+  };
+
+  const addPostReply = async (postId: string, text: string) => {
+    const cleanText = sanitizePlainText(text, 1000);
+    if (!cleanText) return;
+    const post = state.posts.find((p) => p.id === postId);
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !state.currentUser || !isUuid(post?.dbId || post?.id)) {
+      setLastError('Please sign in to reply in the Guild Hall.');
+      return;
+    }
+
+    const mentions = extractMentions(cleanText);
+    const tempReplyId = `reply-${Date.now()}`;
+    setState((prev) => ({
+      ...prev,
+      posts: prev.posts.map((p) =>
+        p.id === postId
+          ? {
+              ...p,
+              replies: [
+                ...p.replies,
+                {
+                  id: tempReplyId,
+                  authorId: authUserId,
+                  author: state.currentUser!.username,
+                  authorRole: state.currentUser!.role ?? 'member',
+                  flag: state.currentUser!.flag,
+                  avatarId: state.currentUser!.avatarId,
+                  text: cleanText,
+                  mentions,
+                  timeAgo: 'Just now',
+                },
+              ],
+            }
+          : p,
+      ),
+    }));
+
+    const { error } = await sb.from('comments').insert({
+      post_id: post?.dbId || post?.id,
+      author_id: authUserId,
+      content: cleanText,
+      mentions,
     });
+    if (error) {
+      setLastError(error.message);
+      void hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return;
+    }
+
+    if (mentions.length > 0) {
+      void sb.rpc('notify_post_mentions', {
+        p_target_usernames: mentions,
+        p_context: cleanText,
+        p_tab: post?.tab || 'Discussions',
+      });
+    }
+
+    scheduleGradualSync(600);
+  };
+
+  const deleteComment = async (commentId: string) => {
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(commentId)) return;
+    setState((prev) => ({
+      ...prev,
+      posts: prev.posts.map((p) => ({
+        ...p,
+        replies: p.replies.filter((r) => r.id !== commentId),
+      })),
+    }));
+    const { error } = await sb.from('comments').delete().eq('id', commentId).eq('author_id', authUserId);
+    if (error) {
+      setLastError(error.message);
+      void hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return;
+    }
+    scheduleGradualSync(500);
+  };
+
+  const votePoll = async (optionId: string) => {
+    const optObj = state.pollOptions.find((o) => o.id === optionId);
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(optObj?.pollDbId) || !isUuid(optObj?.dbId)) {
+      setLastError('Please sign in to vote in the Guild Poll.');
+      return;
+    }
+
+    const previousVoteId = state.votedPollOptionId;
+    setState((prev) => ({
+      ...prev,
+      votedPollOptionId: optionId,
+      pollOptions: prev.pollOptions.map((o) => {
+        if (o.id === optionId && previousVoteId !== optionId) return { ...o, votes: o.votes + 1 };
+        if (o.id === previousVoteId && previousVoteId !== optionId) {
+          return { ...o, votes: Math.max(0, o.votes - 1) };
+        }
+        return o;
+      }),
+    }));
+
+    const { error } = await sb.from('poll_votes').upsert({
+      poll_id: optObj.pollDbId,
+      option_id: optObj.dbId,
+      profile_id: authUserId,
+    });
+    if (error) {
+      setLastError(error.message);
+      void hydrateFromSupabase(authUserId, state.currentUser?.email);
+      return;
+    }
+
+    pushToast('Vote Recorded', `Voted for "${optObj.label}".`, 'success');
+    scheduleGradualSync(700);
+  };
+
+  const setMemberRole = async (
+    memberId: string,
+    role: GuildRole,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const sb = getSupabaseClient();
+    if (!sb || !authUserId || !isUuid(memberId)) {
+      return { ok: false, error: 'Officer authentication required.' };
+    }
+    const { error } = await sb.rpc('set_guild_member_role', {
+      p_target_profile_id: memberId,
+      p_new_role: role,
+    });
+    if (error) {
+      setLastError(error.message);
+      return { ok: false, error: error.message };
+    }
+    setState((prev) => ({
+      ...prev,
+      members: prev.members.map((m) => (m.id === memberId ? { ...m, role } : m)),
+      currentUser:
+        prev.currentUser && role === 'guildmaster'
+          ? { ...prev.currentUser, role: 'submaster' }
+          : prev.currentUser,
+    }));
+    pushToast('Guild Role Updated', `Updated member role to ${role}.`, 'success');
+    scheduleGradualSync(600);
+    return { ok: true };
+  };
 
   const submitReport = async (
     targetType: ModerationReport['targetType'],
@@ -2432,7 +2752,6 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         authLoading,
         isHydrating,
         initialHydrated,
-        activeActionLabel,
         isOnline,
         onlineCount,
         onlineMembers,
@@ -2476,13 +2795,16 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateProjectStatus,
         toggleEventRegistration,
         toggleEventReminder,
+        createGuildEvent,
         createPost,
         deletePost,
+        togglePinPost,
         toggleLikePost,
         toggleReaction,
         addPostReply,
         deleteComment,
         votePoll,
+        setMemberRole,
         submitReport,
         resolveReport,
         moderatorRemovePost,

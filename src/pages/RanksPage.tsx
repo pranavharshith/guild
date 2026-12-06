@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, CheckCircle2, History, ShieldCheck, Sparkles, Star, Trophy } from 'lucide-react';
+import { Award, CheckCircle2, Crown, History, ShieldCheck, Sparkles, Star, Trophy } from 'lucide-react';
 import { useGuild } from '../context/GuildContext';
 import {
   ACHIEVEMENT_BADGES,
@@ -13,6 +13,8 @@ import {
   RanksCrestArt,
 } from '../components/illustrations/GuildArtwork';
 import { GuildProgressBar } from '../components/ui/GuildLoaders';
+import { RoleBadge } from '../components/ui/RoleBadge';
+import { GUILD_ROLE_META, ROLE_ORDER } from '../lib/permissions';
 
 export const RanksPage: React.FC = () => {
   const { currentUser, members, xpTransactions } = useGuild();
@@ -115,9 +117,10 @@ export const RanksPage: React.FC = () => {
             <MountainSummitArt className="w-full h-72" />
             {currentUser && (
               <div className="w-full mt-4 p-4 rounded-2xl bg-[#FDF6E9] border-2 border-[#E8DEC8]">
-                <div className="flex items-center justify-between text-xs font-extrabold text-[#162447] mb-2">
-                  <span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-[#162447] mb-2">
+                  <span className="inline-flex items-center gap-2">
                     Current: {currentRank.name} ({userXp.toLocaleString()} XP)
+                    <RoleBadge role={currentUser.role} hideMember={false} compact />
                   </span>
                   {nextRank ? (
                     <span className="text-[#185ADB]">
@@ -180,6 +183,50 @@ export const RanksPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Guild Governance Roles & Permissions Matrix */}
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-2">
+            <Crown className="w-6 h-6 text-[#F59E0B]" />
+            <h2 className="font-display font-black uppercase text-2xl text-[#162447]">
+              GUILD ROLES &amp; GOVERNANCE PERMISSIONS
+            </h2>
+          </div>
+          <span className="text-xs font-bold text-[#64748B]">
+            Founding member becomes Guildmaster · Managed from My Base → Governance
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {ROLE_ORDER.map((roleKey) => {
+            const meta = GUILD_ROLE_META[roleKey];
+            return (
+              <div key={roleKey} className="guild-card p-5 bg-white space-y-3 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <RoleBadge role={roleKey} hideMember={false} />
+                    <span className="text-[11px] font-extrabold text-[#64748B]">
+                      Authority Tier {meta.tier}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                    {meta.description}
+                  </p>
+                </div>
+                <ul className="space-y-1.5 pt-2 border-t border-[#EEF2F7]">
+                  {meta.powers.map((power) => (
+                    <li key={power} className="flex items-start gap-1.5 text-xs font-semibold text-[#162447]">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mt-0.5" />
+                      <span>{power}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Achievement Badges */}
       <section>

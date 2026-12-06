@@ -4,8 +4,10 @@ import {
   Activity,
   BarChart3,
   ChevronDown,
+  Crown,
   Flag,
   Heart,
+  Lock,
   Megaphone,
   MessageSquare,
   Pin,
@@ -20,23 +22,56 @@ import { useGuild } from '../context/GuildContext';
 import { GuildHallTab, GuildPost } from '../types/guild';
 import { MemberAvatar } from '../components/illustrations/GuildArtwork';
 import { Modal } from '../components/ui/Modal';
-import { GuildLoadingCard, GuildStarSpinner } from '../components/ui/GuildLoaders';
+import {
+  GuildStarSpinner,
+  GuildWidgetProgress,
+  GuildWidgetSkeleton,
+  WidgetSyncPhase,
+} from '../components/ui/GuildLoaders';
+import { MentionComposerInput, MentionText } from '../components/ui/MentionTools';
+import { RoleBadge } from '../components/ui/RoleBadge';
+import { getGuildPermissions } from '../lib/permissions';
 
-const TABS: { id: GuildHallTab; label: string; icon: React.FC<{ className?: string }> }[] = [
-  { id: 'Announcements', label: 'Announcements', icon: Megaphone },
-  { id: 'Discussions', label: 'Discussions', icon: MessageSquare },
-  { id: 'Introductions', label: 'Introductions', icon: UserPlus },
-  { id: 'Activity', label: 'Activity', icon: Activity },
-  { id: 'Polls', label: 'Polls', icon: BarChart3 },
+const TABS: {
+  id: GuildHallTab;
+  label: string;
+  subtitle: string;
+  icon: React.FC<{ className?: string }>;
+}[] = [
+  {
+    id: 'Announcements',
+    label: 'Announcements',
+    subtitle: 'Official updates, releases & rules posted by Guild Leadership',
+    icon: Megaphone,
+  },
+  {
+    id: 'Discussions',
+    label: 'Discussions',
+    subtitle: 'Open forum threads, questions & showcases — type @username to tag members',
+    icon: MessageSquare,
+  },
+  {
+    id: 'Introductions',
+    label: 'Introductions',
+    subtitle: 'Meet new Guild Explorers around the world and wave hello',
+    icon: UserPlus,
+  },
+  { id: 'Activity', label: 'Activity', subtitle: 'Live stream of guild events', icon: Activity },
+  { id: 'Polls', label: 'Polls', subtitle: 'Vote on upcoming community decisions', icon: BarChart3 },
 ];
 
+const ANNOUNCEMENT_TAGS = ['Release', 'Policy', 'Event', 'Milestone'];
+const DISCUSSION_TAGS = ['Question', 'Showcase', 'Idea', 'Collaboration'];
+const INTRO_TAGS = ['Builder', 'Designer', 'Explorer', 'Mentor'];
+
 const REACTION_EMOJIS = ['🔥', '🎉', '👏', '💡'];
-const PAGE_SIZE = 3;
+const PAGE_SIZE = 4;
 
 export const GuildHallPage: React.FC = () => {
   const {
     currentUser,
     initialHydrated,
+    members,
     posts,
     activities,
     pollOptions,
@@ -45,6 +80,7 @@ export const GuildHallPage: React.FC = () => {
     onlineMembers,
     createPost,
     deletePost,
+    togglePinPost,
     toggleLikePost,
     toggleReaction,
     addPostReply,
@@ -53,13 +89,32 @@ export const GuildHallPage: React.FC = () => {
     submitReport,
   } = useGuild();
 
+  const perms = useMemo(() => getGuildPermissions(currentUser), [currentUser]);
+
   const [activeTab, setActiveTab] = useState<GuildHallTab>('Announcements');
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
+
+  // Per-tab composer fields
+  const [composerTitle, setComposerTitle] = useState('');
+  const [composerTag, setComposerTag] = useState('Question');
   const [composerText, setComposerText] = useState('');
+  const [composerPhase, setComposerPhase] = useState<WidgetSyncPhase>('idle');
+  const [composerError, setComposerError] = useState<string | null>(null);
+
+  // Poll widget-local progress
   const [selectedPollOption, setSelectedPollOption] = useState<string>(
     votedPollOptionId || pollOptions[0]?.id || '',
   );
+  const [pollPhase, setPollPhase] = useState<WidgetSyncPhase>('idle');
+
+  // Replies, pinning & moderation
+  const [openReplyPostId, setOpenReplyPostId] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyPhaseByPost, setReplyPhaseByPost] = useState<Record<string, WidgetSyncPhase>>({});
+  const [pinBusyId, setPinBusyId] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<GuildPost | null>(null);
+  const [reportReason, setReportReason] = useState('');
 
   useEffect(() => {
     if (votedPollOptionId && pollOptions.some((o) => o.id === votedPollOptionId)) {
@@ -70,12 +125,6 @@ export const GuildHallPage: React.FC = () => {
       setSelectedPollOption(pollOptions[0]?.id || '');
     }
   }, [pollOptions, votedPollOptionId, selectedPollOption]);
-  const [openReplyPostId, setOpenReplyPostId] = useState<string | null>(null);
-  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
-  const [reportTarget, setReportTarget] = useState<GuildPost | null>(null);
-  const [reportReason, setReportReason] = useState('');
-  const [posting, setPosting] = useState(false);
-  const [voting, setVoting] = useState(false);
 
   const filteredPosts = useMemo(() => {
     const tabPosts =
@@ -88,10 +137,15 @@ export const GuildHallPage: React.FC = () => {
             : posts;
 
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return tabPosts;
-    return tabPosts.filter((p) =>
-      `${p.author} ${p.country} ${p.content} ${p.tag ?? ''}`.toLowerCase().includes(q),
-    );
+    const list = !q
+      ? tabPosts
+      : tabPosts.filter((p) =>
+          `${p.author} ${p.country} ${p.title ?? ''} ${p.content} ${p.tag ?? ''}`
+            .toLowerCase()
+            .includes(q),
+        );
+
+    return [...list].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   }, [posts, activeTab, searchQuery]);
 
   const paginatedPosts = filteredPosts.slice(0, visibleLimit);
@@ -103,22 +157,69 @@ export const GuildHallPage: React.FC = () => {
   const handleTabChange = (tab: GuildHallTab) => {
     setActiveTab(tab);
     setVisibleLimit(PAGE_SIZE);
+    setComposerError(null);
+    if (tab === 'Announcements') setComposerTag(ANNOUNCEMENT_TAGS[0]);
+    if (tab === 'Discussions') setComposerTag(DISCUSSION_TAGS[0]);
+    if (tab === 'Introductions') setComposerTag(INTRO_TAGS[0]);
+  };
+
+  const runPhasedPhase = (setter: (p: WidgetSyncPhase) => void, doneMs = 1300) => {
+    setter('propagating');
+    window.setTimeout(() => {
+      setter('synced');
+      window.setTimeout(() => setter('idle'), doneMs);
+    }, 450);
   };
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!composerText.trim() || posting) return;
-    setPosting(true);
-    await createPost(composerTargetTab, composerText);
-    setPosting(false);
+    if (!composerText.trim() || composerPhase === 'saving') return;
+    setComposerError(null);
+    setComposerPhase('saving');
+    const chosenTag =
+      composerTargetTab === 'Announcements'
+        ? ANNOUNCEMENT_TAGS.includes(composerTag)
+          ? composerTag
+          : ANNOUNCEMENT_TAGS[0]
+        : composerTargetTab === 'Discussions'
+          ? DISCUSSION_TAGS.includes(composerTag)
+            ? composerTag
+            : DISCUSSION_TAGS[0]
+          : INTRO_TAGS.includes(composerTag)
+            ? composerTag
+            : INTRO_TAGS[0];
+
+    const res = await createPost(composerTargetTab, composerText, chosenTag, composerTitle.trim() || undefined);
+    if (!res.ok) {
+      setComposerPhase('idle');
+      setComposerError(res.error || 'Could not publish post.');
+      return;
+    }
+    setComposerTitle('');
     setComposerText('');
+    runPhasedPhase(setComposerPhase);
   };
 
   const handleReplySubmit = async (postId: string) => {
     const draft = replyDrafts[postId];
     if (!draft?.trim()) return;
-    await addPostReply(postId, draft);
+    setReplyPhaseByPost((prev) => ({ ...prev, [postId]: 'saving' }));
     setReplyDrafts((prev) => ({ ...prev, [postId]: '' }));
+    await addPostReply(postId, draft);
+    setReplyPhaseByPost((prev) => ({ ...prev, [postId]: 'propagating' }));
+    window.setTimeout(() => {
+      setReplyPhaseByPost((prev) => ({ ...prev, [postId]: 'synced' }));
+      window.setTimeout(() => {
+        setReplyPhaseByPost((prev) => ({ ...prev, [postId]: 'idle' }));
+      }, 1200);
+    }, 450);
+  };
+
+  const handleVote = async () => {
+    if (!selectedPollOption || pollPhase === 'saving') return;
+    setPollPhase('saving');
+    await votePoll(selectedPollOption);
+    runPhasedPhase(setPollPhase);
   };
 
   const handleReportSubmit = async (e: React.FormEvent) => {
@@ -138,6 +239,8 @@ export const GuildHallPage: React.FC = () => {
     yellow: 'bg-[#FACC15]',
   };
 
+  const activeTabMeta = TABS.find((t) => t.id === activeTab)!;
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10">
       {/* Banner Header */}
@@ -151,7 +254,7 @@ export const GuildHallPage: React.FC = () => {
               GUILD HALL
             </h1>
             <p className="text-base font-medium text-[#475569] mt-1">
-              The heart of our community.
+              {activeTabMeta.subtitle}
             </p>
           </div>
           <div className="lg:col-span-7 h-44 sm:h-52 lg:h-60 relative">
@@ -190,27 +293,47 @@ export const GuildHallPage: React.FC = () => {
 
       {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 space-y-4">
+        <div className="lg:col-span-8 min-w-0 space-y-4">
           {activeTab === 'Announcements' && (
-            /* Official Guild Welcome Card */
             <div className="rounded-3xl bg-[#FFFBEB] border-2 border-[#F59E0B] p-5 sm:p-6 shadow-[0_4px_0_0_#FDE68A]">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-[#FFD43B] border border-[#162447] flex items-center justify-center shrink-0">
                     <Megaphone className="w-4 h-4 text-[#162447]" />
                   </div>
-                  <h2 className="font-display font-black text-xl text-[#162447]">
-                    Welcome to Guild Base!
-                  </h2>
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#B45309] block">
+                      OFFICIAL BROADCAST CHANNEL
+                    </span>
+                    <h2 className="font-display font-black text-xl text-[#162447]">
+                      Welcome to Guild Base!
+                    </h2>
+                  </div>
                 </div>
                 <Star className="w-6 h-6 text-[#F59E0B] fill-[#FFD43B] shrink-0" />
               </div>
               <p className="text-sm sm:text-base text-[#334155] mt-2.5 leading-relaxed">
-                A global home for dreamers, builders and explorers. Introduce yourself, start a discussion, or share what you are creating!
+                Announcements are published strictly by Guildmasters, Submasters &amp; Moderators. Head to{' '}
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('Discussions')}
+                  className="font-extrabold text-[#185ADB] underline cursor-pointer"
+                >
+                  Discussions
+                </button>{' '}
+                to open forum topics with <code className="px-1 rounded bg-white/80">@username</code> tags, or{' '}
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('Introductions')}
+                  className="font-extrabold text-[#185ADB] underline cursor-pointer"
+                >
+                  Introductions
+                </button>{' '}
+                to share your story!
               </p>
               <div className="mt-3 flex items-center justify-between text-xs font-bold text-[#64748B]">
-                <span>— Guild Base</span>
-                <span>Pinned</span>
+                <span>— Guild Base Council</span>
+                <span>Pinned Charter</span>
               </div>
             </div>
           )}
@@ -220,7 +343,9 @@ export const GuildHallPage: React.FC = () => {
               <h3 className="font-display font-black text-xl text-[#162447]">
                 Full Guild Activity Stream
               </h3>
-              {activities.length === 0 ? (
+              {!initialHydrated ? (
+                <GuildWidgetSkeleton label="Loading Guild Activity..." rows={3} />
+              ) : activities.length === 0 ? (
                 <p className="text-sm text-[#64748B]">
                   No activity recorded yet. Sign in, post in the Guild Hall, or join a quest to appear here!
                 </p>
@@ -255,7 +380,9 @@ export const GuildHallPage: React.FC = () => {
                 </p>
               </div>
 
-              {pollOptions.length === 0 ? (
+              {!initialHydrated ? (
+                <GuildWidgetSkeleton label="Loading Active Guild Poll..." rows={2} />
+              ) : pollOptions.length === 0 ? (
                 <p className="text-sm text-[#64748B]">
                   No community polls are open right now.
                 </p>
@@ -294,22 +421,24 @@ export const GuildHallPage: React.FC = () => {
                     );
                   })}
 
+                  <GuildWidgetProgress
+                    phase={pollPhase}
+                    savingLabel="Recording vote inside Poll widget..."
+                    propagatingLabel="Syncing tallies to Guild Hall..."
+                    syncedLabel="Vote recorded & synced ✓"
+                  />
+
                   <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
                     {currentUser ? (
                       <button
                         type="button"
-                        disabled={voting || !selectedPollOption}
-                        onClick={async () => {
-                          if (!selectedPollOption) return;
-                          setVoting(true);
-                          await votePoll(selectedPollOption);
-                          setVoting(false);
-                        }}
+                        disabled={pollPhase === 'saving' || !selectedPollOption}
+                        onClick={() => void handleVote()}
                         className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-70 text-white px-6 py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
                       >
-                        {voting ? (
+                        {pollPhase === 'saving' ? (
                           <>
-                            <GuildStarSpinner size="xs" label="Submitting Vote" /> Submitting Vote...
+                            <GuildStarSpinner size="xs" label="Voting" /> Recording Vote...
                           </>
                         ) : votedPollOptionId ? (
                           'Update My Vote'
@@ -326,7 +455,7 @@ export const GuildHallPage: React.FC = () => {
                       </Link>
                     )}
                     <span className="text-xs font-semibold text-[#64748B]">
-                      {totalVotes} total responses recorded
+                      Saved to live database poll tallies
                     </span>
                   </div>
                 </div>
@@ -334,7 +463,7 @@ export const GuildHallPage: React.FC = () => {
             </div>
           ) : (
             <>
-              {/* Search & Filter Posts */}
+              {/* Search & Count */}
               <div className="relative">
                 <Search className="w-4 h-4 text-[#64748B] absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
@@ -344,18 +473,105 @@ export const GuildHallPage: React.FC = () => {
                     setSearchQuery(e.target.value);
                     setVisibleLimit(PAGE_SIZE);
                   }}
-                  placeholder={`Search ${activeTab.toLowerCase()} by keyword, author, or country...`}
+                  placeholder={`Search ${activeTab.toLowerCase()} by title, @member, keyword, or country...`}
                   aria-label="Search Guild Hall posts"
                   className="w-full pl-11 pr-4 py-2.5 rounded-2xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-medium bg-white"
                 />
               </div>
+
+              {/* Distinct Tab-Specific Composer ABOVE or BELOW Feed (clean, visible for active participation) */}
+              {composerTargetTab === 'Announcements' ? (
+                currentUser && perms.canPostAnnouncements ? (
+                  <form
+                    onSubmit={handleCreatePost}
+                    className="guild-brutal-card p-5 bg-[#FFFDF8] space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase text-[#162447]">
+                        <Crown className="w-4 h-4 text-[#F59E0B]" /> Publish Official Announcement
+                      </span>
+                      <RoleBadge role={currentUser.role} />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="text"
+                        maxLength={140}
+                        value={composerTitle}
+                        onChange={(e) => setComposerTitle(e.target.value)}
+                        placeholder="Announcement headline..."
+                        className="sm:col-span-2 px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-bold bg-white"
+                      />
+                      <select
+                        value={ANNOUNCEMENT_TAGS.includes(composerTag) ? composerTag : ANNOUNCEMENT_TAGS[0]}
+                        onChange={(e) => setComposerTag(e.target.value)}
+                        aria-label="Announcement category"
+                        className="px-3 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs font-extrabold bg-white text-[#162447]"
+                      >
+                        {ANNOUNCEMENT_TAGS.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <MentionComposerInput
+                      multiline
+                      rows={2}
+                      value={composerText}
+                      onChange={setComposerText}
+                      members={members}
+                      placeholder="Write the official update (type @username to notify members)..."
+                      ariaLabel="Compose a post in Announcements"
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
+                    />
+                    {composerError && <p className="text-xs font-bold text-[#DC2626]">{composerError}</p>}
+                    <GuildWidgetProgress
+                      phase={composerPhase}
+                      savingLabel="Publishing official announcement..."
+                      propagatingLabel="Notifying tagged members & syncing feed..."
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={composerPhase === 'saving' || !composerText.trim()}
+                        className="guild-pill-btn bg-[#FFD43B] hover:bg-[#FACC15] disabled:opacity-50 text-[#162447] px-5 py-2 text-xs font-extrabold border-2 border-[#162447] shadow-[0_2px_0_0_#162447]"
+                      >
+                        {composerPhase === 'saving' ? (
+                          <>
+                            <GuildStarSpinner size="xs" label="Publishing" /> Broadcasting...
+                          </>
+                        ) : (
+                          <>
+                            <Megaphone className="w-3.5 h-3.5" /> Broadcast Announcement
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="rounded-2xl border-2 border-[#DCE4F0] bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#475569]">
+                    <div className="flex items-start gap-2 font-semibold leading-relaxed min-w-0">
+                      <Lock className="w-4 h-4 text-[#185ADB] shrink-0 mt-0.5" />
+                      <span>
+                        Official Announcements are restricted to <strong>Guildmaster</strong>,{' '}
+                        <strong>Submaster</strong>, and <strong>Moderators</strong>. Members can react &amp; reply below.
+                      </span>
+                    </div>
+                    {!currentUser && (
+                      <Link
+                        to="/join"
+                        className="font-extrabold text-[#185ADB] hover:underline shrink-0 self-start sm:self-center"
+                      >
+                        Sign In →
+                      </Link>
+                    )}
+                  </div>
+                )
+              ) : null}
+
               {/* Feed Posts */}
               {!initialHydrated ? (
-                <GuildLoadingCard
-                  title="Loading Guild Hall..."
-                  subtitle="Fetching announcements, discussions, and community activity."
-                  progressLabel="Syncing Guild Hall..."
-                />
+                <GuildWidgetSkeleton label={`Loading ${activeTab}...`} rows={3} />
               ) : paginatedPosts.length === 0 ? (
                 <div className="guild-card p-8 bg-white text-center space-y-2">
                   <p className="font-display font-black text-lg text-[#162447]">
@@ -366,23 +582,48 @@ export const GuildHallPage: React.FC = () => {
                   <p className="text-sm text-[#64748B]">
                     {searchQuery.trim()
                       ? 'Try a different keyword or clear your search filter.'
-                      : `Be the first member to post in ${activeTab} using the composer below!`}
+                      : activeTab === 'Announcements'
+                        ? 'Official announcements from Guild Leadership will appear here.'
+                        : `Be the first member to post in ${activeTab} using the composer below!`}
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3.5">
                   {paginatedPosts.map((post) => {
                     const replyOpen = openReplyPostId === post.id;
+                    const replyPhase = replyPhaseByPost[post.id] ?? 'idle';
+                    const isIntro = post.tab === 'Introductions';
+                    const isAnnouncement = post.tab === 'Announcements';
+
                     return (
-                      <article key={post.id} className="guild-card p-5 bg-white">
+                      <article
+                        key={post.id}
+                        className={`guild-card p-5 transition-all ${
+                          isAnnouncement
+                            ? 'bg-[#FFFDF6] border-[#F59E0B]'
+                            : isIntro
+                              ? 'bg-[#F8FBFF] border-[#BFDBFE]'
+                              : 'bg-white'
+                        }`}
+                      >
                         <div className="flex items-start gap-3.5">
-                          <MemberAvatar avatarId={post.avatarId} size="md" />
+                          <Link
+                            to={`/members?member=${encodeURIComponent(post.author)}`}
+                            title={`View @${post.author}'s Guild Passport`}
+                            className="shrink-0"
+                          >
+                            <MemberAvatar avatarId={post.avatarId} size="md" />
+                          </Link>
                           <div className="flex-1 min-w-0">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="font-display font-extrabold text-base text-[#162447]">
-                                  {post.author}
-                                </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Link
+                                  to={`/members?member=${encodeURIComponent(post.author)}`}
+                                  className="font-display font-extrabold text-base text-[#162447] hover:text-[#185ADB] transition-colors"
+                                >
+                                  @{post.author}
+                                </Link>
+                                <RoleBadge role={post.authorRole} compact />
                                 <span className="text-xs font-bold text-[#64748B]">
                                   {post.flag} {post.country}
                                 </span>
@@ -390,14 +631,38 @@ export const GuildHallPage: React.FC = () => {
                               </div>
                               <div className="flex items-center gap-1.5">
                                 {post.pinned && (
-                                  <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] text-[#B45309] text-[11px] font-bold inline-flex items-center gap-1">
+                                  <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] text-[11px] font-bold inline-flex items-center gap-1">
                                     <Pin className="w-3 h-3" /> Pinned
                                   </span>
                                 )}
                                 {post.tag && (
-                                  <span className="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[11px] font-bold">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#DCE4F0] text-[#475569] text-[11px] font-bold">
                                     {post.tag}
                                   </span>
+                                )}
+                                {perms.canPinPosts && (
+                                  <button
+                                    type="button"
+                                    disabled={pinBusyId === post.id}
+                                    onClick={async () => {
+                                      setPinBusyId(post.id);
+                                      await togglePinPost(post.id);
+                                      setPinBusyId(null);
+                                    }}
+                                    className={`p-1 rounded-full transition-colors cursor-pointer ${
+                                      post.pinned
+                                        ? 'text-[#D97706] bg-[#FFFBEB]'
+                                        : 'text-[#94A3B8] hover:text-[#185ADB]'
+                                    }`}
+                                    title={post.pinned ? 'Unpin post' : 'Pin post'}
+                                    aria-label={post.pinned ? 'Unpin post' : 'Pin post'}
+                                  >
+                                    {pinBusyId === post.id ? (
+                                      <GuildStarSpinner size="xs" label="Toggling pin" />
+                                    ) : (
+                                      <Pin className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
                                 )}
                                 <button
                                   type="button"
@@ -422,23 +687,46 @@ export const GuildHallPage: React.FC = () => {
                               </div>
                             </div>
 
+                            {post.title && (
+                              <h3 className="font-display font-black text-lg text-[#162447] mt-1.5">
+                                {post.title}
+                              </h3>
+                            )}
+
                             <p className="text-sm sm:text-[15px] text-[#1E293B] mt-1.5 leading-relaxed">
-                              {post.content}
+                              <MentionText text={post.content} members={members} />
                             </p>
 
                             <div className="mt-3 flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => toggleLikePost(post.id)}
-                                className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border transition-colors cursor-pointer ${
-                                  post.likedByMe
-                                    ? 'bg-[#FFF0F0] border-[#FF6B6B] text-[#E11D48]'
-                                    : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#FF7A1A]'
-                                }`}
-                              >
-                                <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? 'fill-current' : ''}`} />
-                                {post.likes}
-                              </button>
+                              {isIntro ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void toggleReaction(post.id, '👋')}
+                                  className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1.5 rounded-full border transition-colors cursor-pointer ${
+                                    post.myReactions.includes('👋')
+                                      ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#B45309]'
+                                      : 'bg-white border-[#BFDBFE] text-[#185ADB] hover:bg-[#EFF6FF]'
+                                  }`}
+                                >
+                                  <span>👋</span>
+                                  <span>
+                                    Wave Welcome {(post.reactions['👋'] ?? 0) > 0 ? `(${post.reactions['👋']})` : ''}
+                                  </span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleLikePost(post.id)}
+                                  className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border transition-colors cursor-pointer ${
+                                    post.likedByMe
+                                      ? 'bg-[#FFF0F0] border-[#FF6B6B] text-[#E11D48]'
+                                      : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#FF7A1A]'
+                                  }`}
+                                >
+                                  <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? 'fill-current' : ''}`} />
+                                  {post.likes}
+                                </button>
+                              )}
 
                               {REACTION_EMOJIS.map((emoji) => {
                                 const count = post.reactions[emoji] ?? 0;
@@ -460,6 +748,15 @@ export const GuildHallPage: React.FC = () => {
                                 );
                               })}
 
+                              {isIntro && (
+                                <Link
+                                  to={`/members?member=${encodeURIComponent(post.author)}`}
+                                  className="inline-flex items-center gap-1 text-xs font-extrabold px-3 py-1.5 rounded-full bg-white border border-[#DCE4F0] text-[#162447] hover:border-[#185ADB] hover:text-[#185ADB]"
+                                >
+                                  Passport →
+                                </Link>
+                              )}
+
                               <button
                                 type="button"
                                 onClick={() => setOpenReplyPostId(replyOpen ? null : post.id)}
@@ -473,15 +770,27 @@ export const GuildHallPage: React.FC = () => {
                             {replyOpen && (
                               <div className="mt-4 pt-3 border-t border-[#EEF2F7] space-y-3">
                                 {post.replies.map((rep) => (
-                                  <div key={rep.id} className="flex items-start justify-between gap-2.5 bg-[#FDF6E9] p-3 rounded-2xl">
+                                  <div
+                                    key={rep.id}
+                                    className="flex items-start justify-between gap-2.5 bg-[#FDF6E9] p-3 rounded-2xl"
+                                  >
                                     <div className="flex items-start gap-2.5">
                                       <MemberAvatar avatarId={rep.avatarId} size="sm" />
                                       <div className="text-xs">
-                                        <div className="font-bold text-[#162447]">
-                                          {rep.author} {rep.flag}{' '}
+                                        <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#162447]">
+                                          <Link
+                                            to={`/members?member=${encodeURIComponent(rep.author)}`}
+                                            className="hover:text-[#185ADB]"
+                                          >
+                                            @{rep.author}
+                                          </Link>
+                                          <RoleBadge role={rep.authorRole} compact />
+                                          <span>{rep.flag}</span>
                                           <span className="font-normal text-[#94A3B8]">· {rep.timeAgo}</span>
                                         </div>
-                                        <p className="text-[#334155] mt-0.5">{rep.text}</p>
+                                        <p className="text-[#334155] mt-0.5">
+                                          <MentionText text={rep.text} members={members} />
+                                        </p>
                                       </div>
                                     </div>
                                     {currentUser && rep.authorId === currentUser.id && (
@@ -496,27 +805,42 @@ export const GuildHallPage: React.FC = () => {
                                     )}
                                   </div>
                                 ))}
-                                <div className="flex gap-2">
-                                  <input
-                                    type="text"
+
+                                <GuildWidgetProgress
+                                  phase={replyPhase}
+                                  savingLabel="Posting reply & notifying @mentions..."
+                                  propagatingLabel="Syncing thread replies..."
+                                />
+
+                                <div className="flex gap-2 items-center">
+                                  <MentionComposerInput
                                     value={replyDrafts[post.id] || ''}
-                                    onChange={(e) =>
-                                      setReplyDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
+                                    onChange={(next) =>
+                                      setReplyDrafts((prev) => ({ ...prev, [post.id]: next }))
                                     }
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter') void handleReplySubmit(post.id);
                                     }}
+                                    members={members}
                                     placeholder={
-                                      currentUser ? 'Write a warm reply...' : 'Sign in to reply...'
+                                      currentUser
+                                        ? 'Write a warm reply (type @username to tag)...'
+                                        : 'Sign in to reply...'
                                     }
-                                    className="flex-1 px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-xs font-medium bg-white"
+                                    ariaLabel="Reply to post"
+                                    className="w-full px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-xs font-medium bg-white"
                                   />
                                   <button
                                     type="button"
+                                    disabled={replyPhase === 'saving' || !(replyDrafts[post.id] || '').trim()}
                                     onClick={() => void handleReplySubmit(post.id)}
-                                    className="guild-pill-btn bg-[#185ADB] text-white px-4 py-2 text-xs"
+                                    className="guild-pill-btn bg-[#185ADB] disabled:opacity-50 text-white px-4 py-2 text-xs shrink-0"
                                   >
-                                    Reply
+                                    {replyPhase === 'saving' ? (
+                                      <GuildStarSpinner size="xs" label="Sending reply" />
+                                    ) : (
+                                      'Reply'
+                                    )}
                                   </button>
                                 </div>
                               </div>
@@ -541,53 +865,120 @@ export const GuildHallPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Post Composer */}
-              {currentUser ? (
-                <form onSubmit={handleCreatePost} className="guild-card p-3.5 bg-white flex items-center gap-3">
-                  <MemberAvatar avatarId={currentUser.avatarId || 'pranav'} size="sm" />
-                  <input
-                    type="text"
-                    value={composerText}
-                    onChange={(e) => setComposerText(e.target.value)}
-                    placeholder={`Share something with the guild (${composerTargetTab})...`}
-                    aria-label={`Compose a post in ${composerTargetTab}`}
-                    className="flex-1 px-3 py-2 text-sm bg-transparent focus:outline-none text-[#162447] placeholder:text-[#94A3B8]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={posting || !composerText.trim()}
-                    className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 text-sm border-2 border-[#162447] shadow-[0_2px_0_0_#162447]"
-                  >
-                    {posting ? (
-                      <>
-                        <GuildStarSpinner size="xs" label="Posting" /> Posting...
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-3.5 h-3.5" /> Post
-                      </>
-                    )}
-                  </button>
-                </form>
-              ) : (
-                <div className="guild-card p-4 bg-[#FFFDF8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="text-xs sm:text-sm font-semibold text-[#475569]">
-                    Sign in with a verified Guild Passport to post in <strong className="text-[#162447]">{composerTargetTab}</strong> or reply to threads.
+              {/* Forum & Introduction Composer (below feed on Discussions / Introductions) */}
+              {composerTargetTab !== 'Announcements' && (
+                currentUser ? (
+                  <form onSubmit={handleCreatePost} className="guild-card p-5 bg-white space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <MemberAvatar avatarId={currentUser.avatarId || 'pranav'} size="sm" />
+                        <span className="font-display font-black text-sm text-[#162447]">
+                          {composerTargetTab === 'Discussions'
+                            ? 'Start a Forum Discussion'
+                            : 'Introduce Yourself to the Guild'}
+                        </span>
+                      </div>
+                      <select
+                        value={
+                          composerTargetTab === 'Discussions'
+                            ? DISCUSSION_TAGS.includes(composerTag)
+                              ? composerTag
+                              : DISCUSSION_TAGS[0]
+                            : INTRO_TAGS.includes(composerTag)
+                              ? composerTag
+                              : INTRO_TAGS[0]
+                        }
+                        onChange={(e) => setComposerTag(e.target.value)}
+                        aria-label="Post topic tag"
+                        className="px-3 py-1.5 rounded-xl border-2 border-[#DCE4F0] text-xs font-extrabold text-[#162447] bg-[#FFFDF8]"
+                      >
+                        {(composerTargetTab === 'Discussions' ? DISCUSSION_TAGS : INTRO_TAGS).map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <input
+                      type="text"
+                      maxLength={140}
+                      value={composerTitle}
+                      onChange={(e) => setComposerTitle(e.target.value)}
+                      placeholder={
+                        composerTargetTab === 'Discussions'
+                          ? 'Thread topic title (e.g. Looking for TypeScript & Figma teammates)...'
+                          : 'Your headline (e.g. Building open audio tools from Tokyo)...'
+                      }
+                      className="w-full px-3.5 py-2 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm font-bold bg-[#FFFDF8]"
+                    />
+
+                    <MentionComposerInput
+                      multiline
+                      rows={2}
+                      value={composerText}
+                      onChange={setComposerText}
+                      members={members}
+                      placeholder={
+                        composerTargetTab === 'Discussions'
+                          ? 'Share ideas, ask a question, or tag someone with @username...'
+                          : 'Share your origin story, skills, and what you want to build together...'
+                      }
+                      ariaLabel={`Compose a post in ${composerTargetTab}`}
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] focus:border-[#185ADB] focus:outline-none text-sm bg-white"
+                    />
+
+                    {composerError && <p className="text-xs font-bold text-[#DC2626]">{composerError}</p>}
+
+                    <GuildWidgetProgress
+                      phase={composerPhase}
+                      savingLabel={`Posting to ${composerTargetTab}...`}
+                      propagatingLabel="Notifying @mentions & syncing feed..."
+                    />
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#64748B]">
+                        Tip: type <code className="font-bold text-[#185ADB]">@username</code> to link directly to a Guild Passport
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={composerPhase === 'saving' || !composerText.trim()}
+                        className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 text-sm border-2 border-[#162447] shadow-[0_2px_0_0_#162447]"
+                      >
+                        {composerPhase === 'saving' ? (
+                          <>
+                            <GuildStarSpinner size="xs" label="Posting" /> Posting...
+                          </>
+                        ) : (
+                          <>
+                            <Send className="w-3.5 h-3.5" /> Post
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="guild-card p-4 bg-[#FFFDF8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="text-xs sm:text-sm font-semibold text-[#475569]">
+                      Sign in with a verified Guild Passport to post in{' '}
+                      <strong className="text-[#162447]">{composerTargetTab}</strong>, mention{' '}
+                      <code>@members</code>, or reply to threads.
+                    </div>
+                    <Link
+                      to="/join"
+                      className="guild-pill-btn bg-[#FFD43B] hover:bg-[#FACC15] text-[#162447] px-4 py-2 text-xs font-extrabold border-2 border-[#162447] shrink-0"
+                    >
+                      Sign In to Post →
+                    </Link>
                   </div>
-                  <Link
-                    to="/join"
-                    className="guild-pill-btn bg-[#FFD43B] hover:bg-[#FACC15] text-[#162447] px-4 py-2 text-xs font-extrabold border-2 border-[#162447] shrink-0"
-                  >
-                    Sign In to Post →
-                  </Link>
-                </div>
+                )
               )}
             </>
           )}
         </div>
 
         {/* Right Sidebar: Live Activity + Guild Poll */}
-        <aside className="lg:col-span-4 space-y-5">
+        <aside className="lg:col-span-4 min-w-0 space-y-5">
           <div className="guild-card p-5 bg-white">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display font-black text-lg text-[#162447]">Live Activity</h3>
@@ -598,16 +989,19 @@ export const GuildHallPage: React.FC = () => {
             {onlineMembers.length > 0 && (
               <div className="mb-3 pb-3 border-b border-[#EEF2F7] flex flex-wrap items-center gap-1.5">
                 {onlineMembers.slice(0, 6).map((om) => (
-                  <span
+                  <Link
                     key={om.username}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#185ADB] text-[11px] font-bold"
+                    to={`/members?member=${encodeURIComponent(om.username)}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#185ADB] text-[11px] font-bold"
                   >
-                    {om.flag} {om.username}
-                  </span>
+                    {om.flag} @{om.username}
+                  </Link>
                 ))}
               </div>
             )}
-            {activities.length === 0 ? (
+            {!initialHydrated ? (
+              <GuildWidgetSkeleton label="Syncing live activity..." rows={2} />
+            ) : activities.length === 0 ? (
               <p className="text-xs text-[#64748B]">
                 Activity will stream here as members join and post.
               </p>
@@ -628,15 +1022,17 @@ export const GuildHallPage: React.FC = () => {
             )}
           </div>
 
-          <div className="guild-card p-5 bg-white">
+          <div className="guild-card p-5 bg-white space-y-3">
             <h3 className="font-display font-black text-lg text-[#162447]">Guild Poll</h3>
-            {pollOptions.length === 0 ? (
-              <p className="text-xs text-[#64748B] mt-2">
+            {!initialHydrated ? (
+              <GuildWidgetSkeleton label="Syncing Guild Poll..." rows={2} />
+            ) : pollOptions.length === 0 ? (
+              <p className="text-xs text-[#64748B]">
                 No active community poll right now.
               </p>
             ) : (
               <>
-                <p className="text-sm font-bold text-[#334155] mt-1 mb-3.5">Next event theme?</p>
+                <p className="text-sm font-bold text-[#334155]">Next event theme?</p>
 
                 <div className="space-y-2.5">
                   {pollOptions.map((opt) => {
@@ -665,7 +1061,7 @@ export const GuildHallPage: React.FC = () => {
                         </div>
                         {showResults && (
                           <div className="w-full h-1.5 rounded-full bg-[#DCE4F0] mt-2 overflow-hidden">
-                            <div className="h-full bg-[#185ADB] rounded-full" style={{ width: `${pct}%` }} />
+                            <div className="h-full bg-[#185ADB] rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
                           </div>
                         )}
                       </label>
@@ -673,18 +1069,20 @@ export const GuildHallPage: React.FC = () => {
                   })}
                 </div>
 
+                <GuildWidgetProgress
+                  phase={pollPhase}
+                  savingLabel="Recording vote..."
+                  propagatingLabel="Syncing poll tally..."
+                  syncedLabel="Vote synced ✓"
+                />
+
                 <button
                   type="button"
-                  disabled={voting || !selectedPollOption}
-                  onClick={async () => {
-                    if (!selectedPollOption) return;
-                    setVoting(true);
-                    await votePoll(selectedPollOption);
-                    setVoting(false);
-                  }}
-                  className="w-full mt-4 guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-70 text-white py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
+                  disabled={pollPhase === 'saving' || !selectedPollOption}
+                  onClick={() => void handleVote()}
+                  className="w-full guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] disabled:opacity-70 text-white py-2.5 text-sm border-2 border-[#162447] shadow-[0_3px_0_0_#162447]"
                 >
-                  {voting ? (
+                  {pollPhase === 'saving' ? (
                     <>
                       <GuildStarSpinner size="xs" label="Saving Vote" /> Voting...
                     </>
@@ -705,7 +1103,7 @@ export const GuildHallPage: React.FC = () => {
         open={Boolean(reportTarget)}
         onClose={() => setReportTarget(null)}
         title="Report Content"
-        subtitle={reportTarget ? `Flagging post by ${reportTarget.author}` : ''}
+        subtitle={reportTarget ? `Flagging post by @${reportTarget.author}` : ''}
         maxWidth="max-w-md"
       >
         <form onSubmit={handleReportSubmit} className="space-y-4">

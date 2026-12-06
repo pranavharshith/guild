@@ -17,7 +17,14 @@ import { useGuild } from '../context/GuildContext';
 import { generateEventIcs, generateGoogleCalendarUrl } from '../lib/guildUtils';
 import { GuildEvent } from '../types/guild';
 import { EventsCalendarArt } from '../components/illustrations/GuildArtwork';
-import { GuildLoadingCard, GuildStarSpinner } from '../components/ui/GuildLoaders';
+import {
+  GuildLoadingCard,
+  GuildStarSpinner,
+  GuildWidgetProgress,
+  WidgetSyncPhase,
+} from '../components/ui/GuildLoaders';
+import { Modal } from '../components/ui/Modal';
+import { getGuildPermissions } from '../lib/permissions';
 
 type EventsTab = 'Upcoming' | 'Past Events' | 'Global Calendar';
 
@@ -32,6 +39,7 @@ const TIMEZONE_CHOICES = [
 
 export const EventsPage: React.FC = () => {
   const {
+    currentUser,
     initialHydrated,
     events,
     registeredEventIds,
@@ -39,12 +47,27 @@ export const EventsPage: React.FC = () => {
     eventReminders,
     toggleEventRegistration,
     toggleEventReminder,
+    createGuildEvent,
     pushToast,
   } = useGuild();
+  const perms = useMemo(() => getGuildPermissions(currentUser), [currentUser]);
   const [activeTab, setActiveTab] = useState<EventsTab>('Upcoming');
   const [selectedTz, setSelectedTz] = useState<string>('auto');
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
   const [busyReminderId, setBusyReminderId] = useState<string | null>(null);
+  const [eventPhaseById, setEventPhaseById] = useState<Record<string, WidgetSyncPhase>>({});
+
+  // Official event creation (Guildmaster / Submaster)
+  const [createOpen, setCreateOpen] = useState(false);
+  const [evtTitle, setEvtTitle] = useState('');
+  const [evtDesc, setEvtDesc] = useState('');
+  const [evtDateLocal, setEvtDateLocal] = useState('');
+  const [evtDuration, setEvtDuration] = useState(60);
+  const [evtFormat, setEvtFormat] = useState<GuildEvent['format']>('Online');
+  const [evtCategory, setEvtCategory] = useState<GuildEvent['category']>('Community');
+  const [evtCapacity, setEvtCapacity] = useState(50);
+  const [createPhase, setCreatePhase] = useState<WidgetSyncPhase>('idle');
+  const [createErr, setCreateErr] = useState<string | null>(null);
 
   const detectedTz = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
@@ -120,6 +143,39 @@ export const EventsPage: React.FC = () => {
     }
   };
 
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!evtTitle.trim() || !evtDesc.trim() || !evtDateLocal || createPhase === 'saving') return;
+    setCreateErr(null);
+    setCreatePhase('saving');
+    const startsAtIso = new Date(evtDateLocal).toISOString();
+    const res = await createGuildEvent({
+      title: evtTitle,
+      description: evtDesc,
+      startsAtIso,
+      ianaTimezone: detectedTz,
+      durationMinutes: evtDuration,
+      format: evtFormat,
+      category: evtCategory,
+      capacity: evtCapacity,
+    });
+    if (!res.ok) {
+      setCreatePhase('idle');
+      setCreateErr(res.error || 'Could not schedule event.');
+      return;
+    }
+    setCreatePhase('propagating');
+    window.setTimeout(() => {
+      setCreatePhase('synced');
+      window.setTimeout(() => {
+        setCreatePhase('idle');
+        setEvtTitle('');
+        setEvtDesc('');
+        setCreateOpen(false);
+      }, 650);
+    }, 450);
+  };
+
   const visibleEvents = events.filter((evt) => {
     if (activeTab === 'Upcoming') return !evt.isPast;
     if (activeTab === 'Past Events') return Boolean(evt.isPast);
@@ -137,9 +193,20 @@ export const EventsPage: React.FC = () => {
           <p className="text-base sm:text-lg font-medium text-[#475569] mt-1">
             Meet. Compete. Celebrate.
           </p>
-          <div className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-[#185ADB] bg-[#EFF6FF] px-3 py-1.5 rounded-full">
-            <Sparkles className="w-3.5 h-3.5" /> {registeredEventIds.length} upcoming RSVP
-            {registeredEventIds.length === 1 ? '' : 's'}
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-2 text-xs font-bold text-[#185ADB] bg-[#EFF6FF] px-3 py-1.5 rounded-full">
+              <Sparkles className="w-3.5 h-3.5" /> {registeredEventIds.length} upcoming RSVP
+              {registeredEventIds.length === 1 ? '' : 's'}
+            </span>
+            {perms.canCreateEvents && (
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="guild-pill-btn bg-[#FF7A1A] hover:bg-[#E86100] text-white px-4 py-1.5 text-xs border-2 border-[#162447] shadow-[0_2px_0_0_#162447]"
+              >
+                <Plus className="w-3.5 h-3.5" /> Schedule Guild Event
+              </button>
+            )}
           </div>
         </div>
         <EventsCalendarArt className="w-40 h-32 sm:w-48 sm:h-36 shrink-0" />
@@ -312,8 +379,16 @@ export const EventsPage: React.FC = () => {
                     disabled={busyEventId === evt.id}
                     onClick={async () => {
                       setBusyEventId(evt.id);
+                      setEventPhaseById((prev) => ({ ...prev, [evt.id]: 'saving' }));
                       await toggleEventRegistration(evt.id);
                       setBusyEventId(null);
+                      setEventPhaseById((prev) => ({ ...prev, [evt.id]: 'propagating' }));
+                      window.setTimeout(() => {
+                        setEventPhaseById((prev) => ({ ...prev, [evt.id]: 'synced' }));
+                        window.setTimeout(() => {
+                          setEventPhaseById((prev) => ({ ...prev, [evt.id]: 'idle' }));
+                        }, 1100);
+                      }, 400);
                     }}
                     className={`guild-pill-btn px-6 py-2.5 text-sm border-2 transition-all disabled:opacity-70 ${
                       rsvpStatus === 'Waitlisted'
@@ -345,6 +420,14 @@ export const EventsPage: React.FC = () => {
                   </button>
                 )}
               </div>
+              {eventPhaseById[evt.id] && eventPhaseById[evt.id] !== 'idle' && (
+                <GuildWidgetProgress
+                  phase={eventPhaseById[evt.id]}
+                  savingLabel="Updating RSVP..."
+                  propagatingLabel="Syncing attendance..."
+                  className="w-full mt-2"
+                />
+              )}
             </article>
           );
         })}
@@ -376,6 +459,131 @@ export const EventsPage: React.FC = () => {
           ))}
         </select>
       </div>
+
+      {/* Officer Event Scheduler Modal (Guildmaster & Submaster) */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Schedule Official Guild Event"
+        subtitle="Creates a UTC-synced event visible in every member's local timezone."
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleCreateEvent} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-[#162447] mb-1">Event Title</label>
+            <input
+              type="text"
+              required
+              maxLength={120}
+              value={evtTitle}
+              onChange={(e) => setEvtTitle(e.target.value)}
+              placeholder="e.g. Global Buildathon Kickoff"
+              className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm bg-white"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#162447] mb-1">
+                Start Date &amp; Time ({detectedTz})
+              </label>
+              <input
+                type="datetime-local"
+                required
+                value={evtDateLocal}
+                onChange={(e) => setEvtDateLocal(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs font-semibold bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#162447] mb-1">Category</label>
+              <select
+                value={evtCategory}
+                onChange={(e) => setEvtCategory(e.target.value as GuildEvent['category'])}
+                className="w-full px-3 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs font-semibold bg-white"
+              >
+                {(['Community', 'Hackathon', 'Workshop', 'Showcase', 'Game Night'] as const).map(
+                  (c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ),
+                )}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#162447] mb-1">Format</label>
+              <select
+                value={evtFormat}
+                onChange={(e) => setEvtFormat(e.target.value as GuildEvent['format'])}
+                className="w-full px-3 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs font-semibold bg-white"
+              >
+                <option value="Online">Online</option>
+                <option value="Global Stream">Global Stream</option>
+                <option value="Regional + Online">Regional + Online</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#162447] mb-1">Duration (min)</label>
+              <input
+                type="number"
+                min={15}
+                max={1440}
+                value={evtDuration}
+                onChange={(e) => setEvtDuration(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#162447] mb-1">Capacity</label>
+              <input
+                type="number"
+                min={2}
+                max={5000}
+                value={evtCapacity}
+                onChange={(e) => setEvtCapacity(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl border-2 border-[#DCE4F0] text-xs bg-white"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#162447] mb-1">Description</label>
+            <textarea
+              rows={3}
+              required
+              maxLength={800}
+              value={evtDesc}
+              onChange={(e) => setEvtDesc(e.target.value)}
+              placeholder="What happens during this event?"
+              className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#DCE4F0] text-sm bg-white"
+            />
+          </div>
+          {createErr && <p className="text-xs font-bold text-[#DC2626]">{createErr}</p>}
+          <GuildWidgetProgress
+            phase={createPhase}
+            savingLabel="Publishing Guild Event..."
+            propagatingLabel="Syncing event calendar..."
+            syncedLabel="Event scheduled ✓"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="guild-pill-btn bg-white border-2 border-[#DCE4F0] px-4 py-2 text-xs text-[#475569]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createPhase === 'saving'}
+              className="guild-pill-btn bg-[#185ADB] text-white px-5 py-2 text-xs border-2 border-[#162447] disabled:opacity-70"
+            >
+              Publish Event
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

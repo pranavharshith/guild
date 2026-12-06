@@ -8,6 +8,7 @@ import {
   pickOpenTableMatch,
 } from './guildUtils';
 import { getLevelForXp, getNextRankForXp, getRankForXp } from '../data/ranks';
+import { extractMentions } from '../components/ui/MentionTools';
 import { GuildEvent, GuildMember, UserProfile } from '../types/guild';
 
 const SAMPLE_EVENT: GuildEvent = {
@@ -222,5 +223,15 @@ describe('Google Calendar Deep Link & Timezone Overlap', () => {
     expect(overlap.partnerTz).toBe('Europe/London');
     expect(overlap.overlapHoursUtc.length).toBeGreaterThan(0);
     expect(overlap.summary).toContain('UTC');
+  });
+});
+
+describe('Member @Mention Parsing', () => {
+  it('extracts unique @username handles from text and ignores email addresses', () => {
+    expect(
+      extractMentions('Hey @Pranav and @Nova_Dev, meet @Pranav and @User-2!'),
+    ).toEqual(['Pranav', 'Nova_Dev', 'User-2']);
+    expect(extractMentions('Email test@example.com should not trigger a mention')).toEqual([]);
+    expect(extractMentions('')).toEqual([]);
   });
 });
