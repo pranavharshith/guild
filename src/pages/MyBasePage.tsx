@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -37,6 +37,7 @@ type BaseTab =
 export const MyBasePage: React.FC = () => {
   const {
     currentUser,
+    authLoading,
     quests,
     joinedQuestIds,
     completedQuestIds,
@@ -73,7 +74,31 @@ export const MyBasePage: React.FC = () => {
   const [sbKeyInput, setSbKeyInput] = useState('');
   const [sbStatusMsg, setSbStatusMsg] = useState('');
 
+  useEffect(() => {
+    if (!currentUser) return;
+    setBioDraft(currentUser.bio ?? '');
+    setSkillsDraft(currentUser.skills.join(', '));
+    setLangsDraft(currentUser.languages.join(', ') || 'English');
+    setCountryDraft(currentUser.country || 'India');
+  }, [currentUser]);
+
   const completion = useMemo(() => computeProfileCompletion(currentUser), [currentUser]);
+
+  if (authLoading && !currentUser) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center">
+        <div className="guild-card p-8 bg-white space-y-3">
+          <div className="w-9 h-9 mx-auto rounded-full border-4 border-[#185ADB] border-t-transparent animate-spin" />
+          <h1 className="font-display font-black text-2xl text-[#162447]">
+            Loading your Guild Passport...
+          </h1>
+          <p className="text-sm text-[#475569]">
+            Restoring your verified profile, quests, projects, and XP ledger.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return (

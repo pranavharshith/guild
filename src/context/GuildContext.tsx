@@ -152,6 +152,8 @@ interface GuildContextValue extends GuildState {
   authLoading: boolean;
   passwordRecoveryMode: boolean;
   clearPasswordRecovery: () => void;
+  justConfirmedSignup: boolean;
+  clearConfirmedSignup: () => void;
   lastError: string | null;
   clearError: () => void;
   connectSupabase: (url: string, anonKey: string) => Promise<boolean>;
@@ -211,6 +213,12 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [passwordRecoveryMode, setPasswordRecoveryMode] = useState<boolean>(() =>
     typeof window !== 'undefined' && window.location.hash.includes('type=recovery'),
   );
+  const [justConfirmedSignup, setJustConfirmedSignup] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    (window.location.hash.includes('type=signup') ||
+      window.location.hash.includes('type=email') ||
+      window.location.search.includes('code=')),
+  );
   const [lastError, setLastError] = useState<string | null>(null);
 
   const setActiveUserId = useCallback((uid: string | null) => {
@@ -219,6 +227,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const clearPasswordRecovery = () => setPasswordRecoveryMode(false);
+  const clearConfirmedSignup = useCallback(() => setJustConfirmedSignup(false), []);
 
   const hydrateFromSupabase = useCallback(async (userId: string | null, userEmail?: string) => {
     const sb = getSupabaseClient();
@@ -1745,6 +1754,8 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         authLoading,
         passwordRecoveryMode,
         clearPasswordRecovery,
+        justConfirmedSignup,
+        clearConfirmedSignup,
         lastError,
         clearError,
         connectSupabase,

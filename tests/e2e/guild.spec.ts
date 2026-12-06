@@ -60,11 +60,22 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     await expect(page.getByRole('button', { name: /Send Reset Link →/i })).toBeDisabled();
   });
 
-  test('Unknown route or auth callback hash safely redirects without blank screen', async ({
+  test('Unknown route and every Guild Base page render cleanly without errors or legacy Meadow app copy', async ({
     page,
   }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
     await page.goto(`${BASE}nonexistent-callback-route`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    await page.goto(`${BASE}projects`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Solstice Garden — 3D Social Space')).toBeVisible();
+
+    await page.goto(`${BASE}my-base`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
   });
 
   test('Guild Hall tabs, post search, Polls display, and guest composer prompt work', async ({

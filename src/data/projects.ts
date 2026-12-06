@@ -3,10 +3,10 @@ import { GuildProject } from '../types/guild';
 export const INITIAL_PROJECTS: GuildProject[] = [
   {
     id: 'proj-meadow',
-    title: 'Meadow — 3D Social Garden',
+    title: 'Solstice Garden — 3D Social Space',
     tagline: 'A cozy browser-based 3D garden where guild members plant ideas together.',
     description:
-      'Meadow is an open-source Three.js & WebAudio sanctuary where members from around the world plant virtual trees when they ship quests, leave voice postcards, and hang out in sunlit clearings.',
+      'Solstice Garden is an open-source Three.js & WebAudio sanctuary where members from around the world plant virtual trees when they ship quests, leave voice postcards, and hang out in sunlit clearings.',
     domain: 'Web',
     status: 'Open',
     image: './images/project-meadow.jpg',
