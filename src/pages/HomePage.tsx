@@ -97,7 +97,7 @@ export const HomePage: React.FC = () => {
       {/* 1. HERO SECTION */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 pb-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-6 space-y-5">
+          <div className="lg:col-span-6 min-w-0 space-y-5">
             <h1 className="font-display font-black uppercase tracking-tight leading-[0.95] text-5xl sm:text-6xl xl:text-[64px] text-[#162447]">
               THE WORLD
               <br />
@@ -128,7 +128,7 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="lg:col-span-6 relative">
+          <div className="lg:col-span-6 min-w-0 relative">
             <div className="relative rounded-3xl overflow-hidden border-2 border-[#DCE4F0] shadow-[0_14px_34px_-10px_rgba(24,90,219,0.18)] bg-[#E7F2FE]">
               <img
                 src="./images/hero-island.jpg"
@@ -148,11 +148,11 @@ export const HomePage: React.FC = () => {
 
       {/* LIVE GLOBAL ACTIVITY TICKER */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-2">
-        <div className="rounded-2xl bg-white border-2 border-[#DCE4F0] px-4 py-2.5 flex items-center justify-between gap-4 overflow-x-auto">
+        <div className="rounded-2xl bg-white border-2 border-[#DCE4F0] px-4 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-[#185ADB] shrink-0">
             <Activity className="w-4 h-4" /> Live Pulse
           </div>
-          <div className="flex items-center gap-6 text-xs font-semibold text-[#334155] whitespace-nowrap">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-5 gap-y-1 text-xs font-semibold text-[#334155] min-w-0 overflow-hidden">
             {activities.length === 0 ? (
               <span>Open for founding members — register, join a quest, or say hello in Guild Hall!</span>
             ) : (
@@ -280,7 +280,7 @@ export const HomePage: React.FC = () => {
       {/* 4. BUILT BY THE GUILD + THERE IS A PLACE FOR YOU HERE */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          <div className="lg:col-span-7 flex flex-col">
+          <div className="lg:col-span-7 min-w-0 flex flex-col">
             <div className="flex items-center justify-between gap-4 mb-4">
               <h2 className="font-display font-black uppercase text-xl sm:text-2xl text-[#162447] tracking-tight">
                 BUILT BY THE GUILD
@@ -338,7 +338,7 @@ export const HomePage: React.FC = () => {
             )}
           </div>
 
-          <div className="lg:col-span-5 flex items-end">
+          <div className="lg:col-span-5 min-w-0 flex items-end">
             <div className="w-full rounded-3xl bg-[#FFF3D6] border-2 border-[#162447] shadow-[0_6px_0_0_#162447] p-6 flex items-center justify-between gap-4">
               <div className="space-y-4">
                 <h3 className="font-display font-black uppercase text-2xl sm:text-[26px] leading-tight text-[#162447]">

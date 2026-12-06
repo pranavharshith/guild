@@ -294,7 +294,7 @@ export const MyBasePage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Cobalt Sidebar */}
-        <aside className="lg:col-span-3 rounded-3xl bg-[#1557D0] text-white p-4 border-2 border-[#162447] shadow-[0_6px_0_0_#162447] flex flex-col justify-between min-h-[500px]">
+        <aside className="lg:col-span-3 min-w-0 rounded-3xl bg-[#1557D0] text-white p-4 border-2 border-[#162447] shadow-[0_6px_0_0_#162447] flex flex-col justify-between lg:min-h-[500px]">
           <nav className="space-y-1.5" aria-label="My Base navigation">
             {sidebarItems.map((item) => {
               const Icon = item.icon;
@@ -337,15 +337,15 @@ export const MyBasePage: React.FC = () => {
         </aside>
 
         {/* Right Workspace Panel */}
-        <div className="lg:col-span-9 space-y-5">
+        <div className="lg:col-span-9 min-w-0 space-y-5">
           {activeTab === 'dashboard' && (
             <>
               {/* Profile Summary Card */}
               <div className="guild-card p-6 bg-white">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <MemberAvatar avatarId={currentUser.avatarId} size="lg" />
-                    <div>
+                  <div className="flex items-center gap-4 min-w-0">
+                    <MemberAvatar avatarId={currentUser.avatarId} size="lg" className="shrink-0" />
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="font-display font-black text-2xl text-[#162447]">
                           {currentUser.displayName}

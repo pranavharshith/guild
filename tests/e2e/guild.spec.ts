@@ -124,6 +124,35 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     await expect(page.getByText('Submaster').first()).toBeVisible();
   });
 
+  test('Header navigation links never wrap or squeeze across 1024px, 1280px, and 390px viewports', async ({
+    page,
+  }) => {
+    for (const width of [1024, 1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${BASE}`, { waitUntil: 'domcontentloaded' });
+      const issues = await page.evaluate((vw) => {
+        const header = document.querySelector('header');
+        if (!header) return ['Missing header'];
+        const bad: string[] = [];
+        if (header.scrollWidth > vw) {
+          bad.push(`Header scrollWidth ${header.scrollWidth} > ${vw}`);
+        }
+        header.querySelectorAll('a, button').forEach((el) => {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return;
+          if (rect.height > 54) {
+            bad.push(`Wrapped header item "${el.textContent?.trim()}" height=${rect.height}`);
+          }
+          if (rect.right > vw + 1) {
+            bad.push(`Clipped header item "${el.textContent?.trim()}" right=${rect.right}`);
+          }
+        });
+        return bad;
+      }, width);
+      expect(issues, `Header layout issues at width ${width}px`).toEqual([]);
+    }
+  });
+
   test('Footer removes placeholder Discord/Stream links and resets scrollY to 0 on Contact & Join', async ({
     page,
   }) => {

@@ -72,7 +72,7 @@ export const WorldMapSection: React.FC = () => {
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-14">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Interactive Global Guild Map */}
-        <div className="lg:col-span-8 guild-card p-5 sm:p-6 bg-white flex flex-col justify-between">
+        <div className="lg:col-span-8 min-w-0 guild-card p-5 sm:p-6 bg-white flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#185ADB]">
@@ -97,7 +97,7 @@ export const WorldMapSection: React.FC = () => {
                     key={r}
                     type="button"
                     onClick={() => setRegion(r)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border whitespace-nowrap transition-colors cursor-pointer ${
                       region === r
                         ? 'bg-[#185ADB] text-white border-[#162447]'
                         : 'bg-[#F8FAFC] text-[#475569] border-[#DCE4F0] hover:border-[#185ADB]'

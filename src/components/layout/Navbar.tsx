@@ -42,29 +42,29 @@ export const Navbar: React.FC = () => {
   return (
     <>
       <header className="sticky top-0 z-40 bg-[#FDF6E9]/92 backdrop-blur-md border-b border-[#E8DEC8]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-2 sm:gap-3">
           {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-            <GuildLogoMark className="w-10 h-10 transition-transform group-hover:rotate-6" />
+          <Link to="/" className="flex items-center gap-2 group shrink-0 whitespace-nowrap">
+            <GuildLogoMark className="w-9 h-9 sm:w-10 sm:h-10 transition-transform group-hover:rotate-6 shrink-0" />
             <div className="leading-none">
-              <span className="font-display font-black text-lg tracking-tight text-[#162447] block">
+              <span className="font-display font-black text-base sm:text-lg tracking-tight text-[#162447] block">
                 GUILD
               </span>
-              <span className="font-display font-black text-lg tracking-tight text-[#185ADB] block -mt-1">
+              <span className="font-display font-black text-base sm:text-lg tracking-tight text-[#185ADB] block -mt-1">
                 BASE
               </span>
             </div>
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Main navigation">
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0" aria-label="Main navigation">
             {PRIMARY_LINKS.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.to === '/'}
                 className={({ isActive }) =>
-                  `px-3.5 py-2 rounded-full text-sm font-bold transition-colors ${
+                  `px-2.5 xl:px-3.5 py-2 rounded-full text-[13px] xl:text-sm font-bold whitespace-nowrap shrink-0 transition-colors ${
                     isActive
                       ? 'bg-[#185ADB] text-white shadow-xs'
                       : 'text-[#1E293B] hover:bg-[#EFE4CF]'
@@ -78,7 +78,7 @@ export const Navbar: React.FC = () => {
             <NavLink
               to="/members"
               className={({ isActive }) =>
-                `px-3.5 py-2 rounded-full text-sm font-bold transition-colors ${
+                `px-2.5 xl:px-3.5 py-2 rounded-full text-[13px] xl:text-sm font-bold whitespace-nowrap shrink-0 transition-colors ${
                   isActive ? 'bg-[#185ADB] text-white shadow-xs' : 'text-[#1E293B] hover:bg-[#EFE4CF]'
                 }`
               }
@@ -86,12 +86,12 @@ export const Navbar: React.FC = () => {
               Members
             </NavLink>
 
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setMoreOpen((v) => !v)}
                 onBlur={() => setTimeout(() => setMoreOpen(false), 180)}
-                className="px-3 py-2 rounded-full text-sm font-bold text-[#1E293B] hover:bg-[#EFE4CF] inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 xl:px-3 py-2 rounded-full text-sm font-bold text-[#1E293B] hover:bg-[#EFE4CF] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 aria-label="More pages"
               >
                 <MoreHorizontal className="w-4 h-4" />
@@ -99,7 +99,7 @@ export const Navbar: React.FC = () => {
               </button>
 
               {moreOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border-2 border-[#162447] rounded-2xl shadow-[0_6px_0_0_#162447] p-2 z-50">
+                <div className="absolute right-0 mt-2 w-60 bg-white border-2 border-[#162447] rounded-2xl shadow-[0_6px_0_0_#162447] p-2 z-50">
                   {MORE_LINKS.map((item) => {
                     const Icon = item.icon;
                     return (
@@ -109,7 +109,7 @@ export const Navbar: React.FC = () => {
                         onClick={() => setMoreOpen(false)}
                         className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold text-[#162447] hover:bg-[#EFF6FF] hover:text-[#185ADB] transition-colors"
                       >
-                        <Icon className="w-4 h-4 text-[#185ADB]" />
+                        <Icon className="w-4 h-4 text-[#185ADB] shrink-0" />
                         {item.label}
                       </Link>
                     );
@@ -119,19 +119,29 @@ export const Navbar: React.FC = () => {
                     onClick={() => setMoreOpen(false)}
                     className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold text-[#162447] hover:bg-[#FFF7ED] hover:text-[#FF7A1A] transition-colors"
                   >
-                    <Sparkles className="w-4 h-4 text-[#FF7A1A]" />
+                    <Sparkles className="w-4 h-4 text-[#FF7A1A] shrink-0" />
                     My Base Dashboard
                   </Link>
+                  {currentUser && (
+                    <Link
+                      to="/join"
+                      onClick={() => setMoreOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold text-[#185ADB] hover:bg-[#EFF6FF] transition-colors border-t border-[#EEF2F7] mt-1 pt-2.5"
+                    >
+                      <Users className="w-4 h-4 shrink-0" />
+                      Invite / Account Access
+                    </Link>
+                  )}
                 </div>
               )}
             </div>
           </nav>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-2">
-            {/* Live Presence Counter */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Live Presence Counter (wide desktop only so header stays spacious) */}
             <div
-              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#DCFCE7] border border-[#86EFAC] text-[11px] font-extrabold text-[#15803D]"
+              className="hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#DCFCE7] border border-[#86EFAC] text-[11px] font-extrabold text-[#15803D] whitespace-nowrap shrink-0"
               title="Explorers connected in real time"
             >
               <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
@@ -142,13 +152,13 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="w-9 h-9 sm:w-auto sm:px-3 sm:py-1.5 rounded-full bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] flex items-center justify-center gap-1.5 text-xs font-bold text-[#475569] cursor-pointer transition-colors"
+              className="w-9 h-9 xl:w-auto xl:px-3 xl:py-1.5 rounded-full bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] flex items-center justify-center gap-1.5 text-xs font-bold text-[#475569] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               aria-label="Global search (Ctrl+K)"
               title="Search Guild Base (Ctrl+K)"
             >
-              <Search className="w-3.5 h-3.5 text-[#185ADB]" />
-              <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden md:inline px-1.5 py-0.2 rounded bg-[#F1F5F9] text-[10px] font-extrabold text-[#64748B]">
+              <Search className="w-3.5 h-3.5 text-[#185ADB] shrink-0" />
+              <span className="hidden xl:inline">Search</span>
+              <kbd className="hidden xl:inline px-1.5 py-0.2 rounded bg-[#F1F5F9] text-[10px] font-extrabold text-[#64748B]">
                 ⌘K
               </kbd>
             </button>
@@ -156,11 +166,11 @@ export const Navbar: React.FC = () => {
             {currentUser ? (
               <>
                 {/* Notifications */}
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     type="button"
                     onClick={() => setNotifOpen((v) => !v)}
-                    className="relative w-10 h-10 rounded-full bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] flex items-center justify-center text-[#162447] transition-colors cursor-pointer"
+                    className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] flex items-center justify-center text-[#162447] transition-colors cursor-pointer"
                     aria-label="Notifications"
                   >
                     <Bell className="w-4 h-4" />
@@ -172,7 +182,7 @@ export const Navbar: React.FC = () => {
                   </button>
 
                   {notifOpen && (
-                    <div className="absolute right-0 mt-2 w-80 bg-white border-2 border-[#162447] rounded-2xl shadow-[0_6px_0_0_#162447] p-3 z-50">
+                    <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-80 max-w-sm bg-white border-2 border-[#162447] rounded-2xl shadow-[0_6px_0_0_#162447] p-3 z-50">
                       <div className="flex items-center justify-between mb-2 pb-2 border-b border-[#EEF2F7]">
                         <span className="font-display font-extrabold text-sm text-[#162447]">
                           Notifications
@@ -222,12 +232,15 @@ export const Navbar: React.FC = () => {
                 {/* User Pill -> My Base */}
                 <Link
                   to="/my-base"
-                  className="hidden sm:flex items-center gap-2 pl-1.5 pr-3.5 py-1 rounded-full bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] transition-colors"
+                  title={`${currentUser.username} (${currentUser.xp.toLocaleString()} XP) — Open My Base`}
+                  className="flex items-center gap-2 p-1 sm:pl-1.5 sm:pr-3 sm:py-1 rounded-full bg-white border-2 border-[#DCE4F0] hover:border-[#185ADB] transition-colors whitespace-nowrap shrink-0"
                 >
-                  <MemberAvatar avatarId={currentUser.avatarId} size="sm" className="w-8 h-8" />
-                  <div className="text-left leading-tight">
-                    <div className="text-xs font-extrabold text-[#162447]">{currentUser.username}</div>
-                    <div className="text-[10px] font-bold text-[#185ADB]">
+                  <MemberAvatar avatarId={currentUser.avatarId} size="sm" className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+                  <div className="hidden sm:block text-left leading-tight min-w-0 max-w-[115px] xl:max-w-[145px]">
+                    <div className="text-xs font-extrabold text-[#162447] truncate">
+                      {currentUser.username}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#185ADB] truncate">
                       {currentUser.xp.toLocaleString()} XP
                     </div>
                   </div>
@@ -236,18 +249,9 @@ export const Navbar: React.FC = () => {
             ) : (
               <Link
                 to="/join"
-                className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white px-5 py-2.5 text-sm shadow-[0_3px_0_0_#162447] border-2 border-[#162447]"
+                className="guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white px-3.5 sm:px-5 py-2 sm:py-2.5 text-xs sm:text-sm shadow-[0_3px_0_0_#162447] border-2 border-[#162447] whitespace-nowrap shrink-0"
               >
                 Join the Guild
-              </Link>
-            )}
-
-            {currentUser && (
-              <Link
-                to="/join"
-                className="hidden md:inline-flex guild-pill-btn bg-[#185ADB] hover:bg-[#0F43B0] text-white px-4 py-2 text-xs font-extrabold shadow-[0_2px_0_0_#162447] border border-[#162447]"
-              >
-                Join / Invite
               </Link>
             )}
 
@@ -255,7 +259,7 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
-              className="lg:hidden w-10 h-10 rounded-full bg-white border-2 border-[#DCE4F0] flex items-center justify-center text-[#162447] cursor-pointer"
+              className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border-2 border-[#DCE4F0] flex items-center justify-center text-[#162447] shrink-0 cursor-pointer"
               aria-label="Toggle mobile menu"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
