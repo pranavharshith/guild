@@ -158,7 +158,7 @@ create table if not exists public.projects (
   description text not null,
   domain text not null check (domain in ('Web', 'Mobile', 'Game', 'AI', 'Design', 'Community')),
   status text not null default 'Open' check (status in ('Open', 'In Progress', 'Completed')),
-  image_url text not null default './images/project-meadow.jpg',
+  image_url text not null default './images/projects-banner.jpg',
   github_url text,
   demo_url text,
   cross_border boolean not null default true,

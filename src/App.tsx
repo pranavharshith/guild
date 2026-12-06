@@ -85,15 +85,18 @@ const AppRoutes: React.FC = () => {
     passwordRecoveryMode,
     justConfirmedSignup,
     clearConfirmedSignup,
+    lastError,
   } = useGuild();
   const { pathname } = useLocation();
   const [hasAuthCallback] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
     (window.location.hash.includes('access_token=') ||
       window.location.hash.includes('type=recovery') ||
+      window.location.search.includes('type=recovery') ||
       window.location.hash.includes('type=signup') ||
       window.location.hash.includes('type=email') ||
       window.location.hash.includes('error_description=') ||
+      window.location.search.includes('error_description=') ||
       window.location.search.includes('code=')),
   );
 
@@ -120,6 +123,10 @@ const AppRoutes: React.FC = () => {
   }
 
   if (passwordRecoveryMode && pathname !== '/join') {
+    return <Navigate to="/join" replace />;
+  }
+
+  if (!authLoading && hasAuthCallback && lastError && !currentUser && pathname !== '/join') {
     return <Navigate to="/join" replace />;
   }
 

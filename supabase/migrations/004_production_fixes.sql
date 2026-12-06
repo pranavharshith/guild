@@ -175,12 +175,10 @@ create policy "Users update own event reminder" on public.event_rsvps
   using ((select auth.uid()) = member_id)
   with check ((select auth.uid()) = member_id);
 
--- 6. Seed active Guild Poll & starter project tasks if missing
+-- 6. Seed active Guild Poll if missing
 do $$
 declare
   v_poll_id uuid;
-  v_proj_meadow uuid;
-  v_proj_optix uuid;
 begin
   if not exists (select 1 from public.polls where is_active = true) then
     insert into public.polls (question, is_active)
@@ -192,20 +190,5 @@ begin
       (v_poll_id, 'Hackathon'),
       (v_poll_id, 'Art Contest'),
       (v_poll_id, 'Other');
-  end if;
-
-  select id into v_proj_meadow from public.projects where slug = 'proj-meadow';
-  if v_proj_meadow is not null and not exists (select 1 from public.project_tasks where project_id = v_proj_meadow) then
-    insert into public.project_tasks (project_id, title, status, assignee_name) values
-      (v_proj_meadow, 'Build interactive lantern light cycle', 'done', 'SakuraDev'),
-      (v_proj_meadow, 'Add multiplayer cursor fireflies', 'doing', 'DevArjun'),
-      (v_proj_meadow, 'Design 6 botanical badge seedlings', 'todo', 'Open');
-  end if;
-
-  select id into v_proj_optix from public.projects where slug = 'proj-optix';
-  if v_proj_optix is not null and not exists (select 1 from public.project_tasks where project_id = v_proj_optix) then
-    insert into public.project_tasks (project_id, title, status, assignee_name) values
-      (v_proj_optix, 'QR peer-pairing handshake', 'done', 'Zenith'),
-      (v_proj_optix, 'Chunked binary transfer resume', 'doing', 'Rizwen');
   end if;
 end $$;

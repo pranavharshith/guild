@@ -159,4 +159,18 @@ test.describe('Guild Base Public & Turnstile Regression Suite', () => {
     await searchInput.fill('zzzz_none');
     await expect(dialog.getByText(/No matches found/i)).toBeVisible();
   });
+
+  test('Auth callback error stays in Guild Base and renders an actionable alert', async ({
+    page,
+  }) => {
+    await page.goto(
+      `${BASE.replace(/#\/$/, '')}#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`,
+      { waitUntil: 'domcontentloaded' },
+    );
+
+    const alert = page.getByRole('alert');
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText('Email link is invalid or has expired');
+    expect(page.url()).toContain('127.0.0.1:4173');
+  });
 });

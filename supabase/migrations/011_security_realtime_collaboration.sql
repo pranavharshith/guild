@@ -615,11 +615,9 @@ $$;
 revoke all on function public.review_quest_submission(uuid, text, text) from public, anon;
 grant execute on function public.review_quest_submission(uuid, text, text) to authenticated;
 
--- 12. Seed starter milestones & enable full Guild Base Realtime
+-- 12. Enable full Guild Base Realtime
 do $$
 declare
-  v_proj_meadow uuid;
-  v_proj_optix uuid;
   t text;
   tables text[] := array[
     'posts', 'comments', 'post_reactions', 'poll_votes',
@@ -628,20 +626,6 @@ declare
     'project_members', 'quest_members', 'collaboration_invites', 'event_rsvps'
   ];
 begin
-  select id into v_proj_meadow from public.projects where slug = 'proj-meadow';
-  if v_proj_meadow is not null and not exists (select 1 from public.project_milestones where project_id = v_proj_meadow) then
-    insert into public.project_milestones (project_id, title, due_date, done) values
-      (v_proj_meadow, 'Release interactive lantern garden prototype', 'Dec 18', true),
-      (v_proj_meadow, 'Ship cross-border WebAudio firefly sync', 'Dec 30', false);
-  end if;
-
-  select id into v_proj_optix from public.projects where slug = 'proj-optix';
-  if v_proj_optix is not null and not exists (select 1 from public.project_milestones where project_id = v_proj_optix) then
-    insert into public.project_milestones (project_id, title, due_date, done) values
-      (v_proj_optix, 'Complete QR peer handshake protocol', 'Dec 15', true),
-      (v_proj_optix, 'Offline bundle transfer beta', 'Jan 10', false);
-  end if;
-
   foreach t in array tables loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);

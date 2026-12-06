@@ -4,6 +4,38 @@
 
 const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
+export const CANONICAL_GUILD_URL = 'https://pranavharshith.github.io/guild/';
+
+/**
+ * Returns the canonical Guild Base redirect URL for Supabase auth emails & OAuth callbacks,
+ * stripping query/hash fragments, removing `/index.html`, and locking to approved Guild Base hosts.
+ */
+export function getGuildAuthRedirectUrl(currentHref?: string): string {
+  const raw =
+    currentHref ??
+    (typeof window !== 'undefined' ? window.location.href : CANONICAL_GUILD_URL);
+  try {
+    const parsed = new URL(raw);
+    const isAllowedHost =
+      parsed.hostname === 'pranavharshith.github.io' ||
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1';
+    if (!isAllowedHost) {
+      return CANONICAL_GUILD_URL;
+    }
+    let path = parsed.pathname.replace(/\/index\.html$/i, '/');
+    if (parsed.hostname === 'pranavharshith.github.io' && !path.startsWith('/guild')) {
+      return CANONICAL_GUILD_URL;
+    }
+    if (!path.endsWith('/')) {
+      path = `${path}/`;
+    }
+    return `${parsed.origin}${path}`;
+  } catch {
+    return CANONICAL_GUILD_URL;
+  }
+}
+
 /**
  * Validates that a user-supplied URL uses strictly http: or https: (blocks javascript:, data:, vbscript:, etc.).
  */

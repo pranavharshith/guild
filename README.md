@@ -20,8 +20,8 @@ A modern global guild headquarters: part community, part social hub, part collab
 
 Guild Base connects directly to **Supabase** (Auth + Turnstile CAPTCHA, PostgreSQL, RLS, Atomic RPCs, Realtime, Edge Functions):
 
-1. Configure your Supabase project (`supabase/migrations/001_initial_schema.sql` through `010_scrub_legacy_references.sql`, plus `supabase/seed.sql`).
-2. In **Supabase Dashboard → Authentication → URL Configuration**, set **Site URL** to `https://pranavharshith.github.io/guild/` and add `https://pranavharshith.github.io/guild/**` and `http://localhost:5173/**` to **Redirect URLs**.
+1. Configure your Supabase project (`supabase/migrations/001_initial_schema.sql` through `014_clean_empty_database.sql`).
+2. In **Supabase Dashboard → Authentication → URL Configuration**, set **Site URL** to `https://pranavharshith.github.io/guild/` and add `https://pranavharshith.github.io/guild/**`, `https://pranavharshith.github.io/guild/`, `http://localhost:5173/**`, and `http://127.0.0.1:4173/**` to **Redirect URLs** (removing any old app URLs so password resets and confirmation emails never fall back to another domain).
 3. Deploy the trusted review Edge Function (`supabase/functions/award-quest-xp/index.ts`).
 4. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_TURNSTILE_SITE_KEY` in `.env.production` / `.env.local` and GitHub Repository Secrets.
 

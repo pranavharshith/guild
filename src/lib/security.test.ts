@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CANONICAL_GUILD_URL,
+  getGuildAuthRedirectUrl,
   isValidSupabaseUrl,
   parseGithubRepo,
   sanitizeExternalUrl,
@@ -37,5 +39,23 @@ describe('Security URL & Input Sanitizers', () => {
     expect(isValidSupabaseUrl('http://localhost:54321')).toBe(true);
     expect(isValidSupabaseUrl('http://evil.example.com')).toBe(false);
     expect(isValidSupabaseUrl('javascript:alert(1)')).toBe(false);
+  });
+
+  it('builds canonical Guild Base auth redirect URLs and blocks external hosts', () => {
+    expect(getGuildAuthRedirectUrl('https://pranavharshith.github.io/guild/#/join')).toBe(
+      CANONICAL_GUILD_URL,
+    );
+    expect(getGuildAuthRedirectUrl('https://pranavharshith.github.io/guild')).toBe(
+      CANONICAL_GUILD_URL,
+    );
+    expect(getGuildAuthRedirectUrl('https://pranavharshith.github.io/guild/index.html#/join')).toBe(
+      CANONICAL_GUILD_URL,
+    );
+    expect(getGuildAuthRedirectUrl('https://pranavharshith.github.io/unrelated-app/')).toBe(
+      CANONICAL_GUILD_URL,
+    );
+    expect(getGuildAuthRedirectUrl('https://evil.example.com/#/join')).toBe(CANONICAL_GUILD_URL);
+    expect(getGuildAuthRedirectUrl('http://localhost:5173/#/join')).toBe('http://localhost:5173/');
+    expect(getGuildAuthRedirectUrl('http://127.0.0.1:4173/#/join')).toBe('http://127.0.0.1:4173/');
   });
 });

@@ -213,6 +213,8 @@ export const JoinPage: React.FC = () => {
     enabledOAuthProviders,
     requestPasswordReset,
     completePasswordReset,
+    lastError,
+    clearError,
     supabaseConnected,
   } = useGuild();
   const navigate = useNavigate();
@@ -279,6 +281,7 @@ export const JoinPage: React.FC = () => {
   const switchMode = (nextMode: 'signup' | 'login' | 'reset', prefillEmail?: string) => {
     setMode(nextMode);
     setErrorMsg(null);
+    clearError();
     setExistingEmailConflict(null);
     setCaptchaToken(null);
     setCaptchaError(null);
@@ -308,6 +311,7 @@ export const JoinPage: React.FC = () => {
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    clearError();
     setExistingEmailConflict(null);
 
     if (username.trim().length < 2) {
@@ -371,6 +375,7 @@ export const JoinPage: React.FC = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    clearError();
     setExistingEmailConflict(null);
 
     if (!loginEmail.trim().includes('@')) {
@@ -402,6 +407,7 @@ export const JoinPage: React.FC = () => {
   const handleRequestReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    clearError();
 
     if (!resetEmail.trim().includes('@')) {
       setErrorMsg('Please enter your account email address.');
@@ -429,6 +435,7 @@ export const JoinPage: React.FC = () => {
   const handleCompleteRecovery = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    clearError();
 
     if (!isRecoveryPasswordValid) {
       setErrorMsg(
@@ -466,13 +473,13 @@ export const JoinPage: React.FC = () => {
             </div>
           </div>
 
-          {errorMsg && (
+          {(errorMsg || lastError) && (
             <div
               role="alert"
               className="p-3.5 rounded-2xl bg-[#FEF2F2] border-2 border-[#EF4444] text-sm font-bold text-[#991B1B] flex items-start gap-2.5"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
+              <span>{errorMsg || lastError}</span>
             </div>
           )}
 
@@ -746,14 +753,14 @@ export const JoinPage: React.FC = () => {
               </div>
             )}
 
-            {errorMsg && (
+            {(errorMsg || lastError) && (
               <div
                 role="alert"
                 className="p-3.5 rounded-2xl bg-[#FEF2F2] border-2 border-[#EF4444] text-sm font-bold text-[#991B1B] space-y-2.5"
               >
                 <div className="flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{errorMsg}</span>
+                  <span>{errorMsg || lastError}</span>
                 </div>
                 {existingEmailConflict && (
                   <div className="flex flex-wrap gap-2 pl-6">
@@ -773,7 +780,7 @@ export const JoinPage: React.FC = () => {
                     </button>
                   </div>
                 )}
-                {mode === 'login' && errorMsg.toLowerCase().includes('email not confirmed') && loginEmail.trim() && (
+                {mode === 'login' && (errorMsg || lastError || '').toLowerCase().includes('email not confirmed') && loginEmail.trim() && (
                   <div className="pl-6">
                     <button
                       type="button"

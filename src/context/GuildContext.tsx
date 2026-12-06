@@ -26,7 +26,7 @@ import { INITIAL_EVENTS } from '../data/events';
 import { INITIAL_MEMBERS } from '../data/members';
 import { INITIAL_ACTIVITY, INITIAL_POLL_OPTIONS, INITIAL_POSTS } from '../data/guildHall';
 import { getSupabaseClient, getSupabaseConfig, saveSupabaseConfig } from '../lib/supabase';
-import { sanitizeExternalUrl, sanitizePlainText } from '../lib/security';
+import { getGuildAuthRedirectUrl, sanitizeExternalUrl, sanitizePlainText } from '../lib/security';
 
 interface GuildState {
   currentUser: UserProfile | null;
@@ -242,7 +242,10 @@ const GuildContext = createContext<GuildContextValue | null>(null);
 
 export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<GuildState>(() => buildInitialState());
-  const [supabaseConnected, setSupabaseConnected] = useState<boolean>(() => Boolean(getSupabaseConfig()));
+  const [supabaseConnected, setSupabaseConnected] = useState<boolean>(() => {
+    getSupabaseClient();
+    return Boolean(getSupabaseConfig());
+  });
   const [supabaseUrl, setSupabaseUrl] = useState<string | null>(() => getSupabaseConfig()?.url ?? null);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const authUserIdRef = useRef<string | null>(null);
@@ -260,10 +263,13 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [liveToasts, setLiveToasts] = useState<LiveToast[]>([]);
 
   const [passwordRecoveryMode, setPasswordRecoveryMode] = useState<boolean>(() =>
-    typeof window !== 'undefined' && window.location.hash.includes('type=recovery'),
+    typeof window !== 'undefined' &&
+    (window.location.hash.includes('type=recovery') ||
+      window.location.search.includes('type=recovery')),
   );
   const [justConfirmedSignup, setJustConfirmedSignup] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
+    !window.location.search.includes('type=recovery') &&
     (window.location.hash.includes('type=signup') ||
       window.location.hash.includes('type=email') ||
       (window.location.hash.includes('access_token=') && !window.location.hash.includes('type=recovery')) ||
@@ -1029,12 +1035,22 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const email = data.session?.user?.email ?? undefined;
       setActiveUserId(uid, email);
       await hydrateFromSupabase(uid, email);
-      if (typeof window !== 'undefined' && window.location.search.includes('code=')) {
-        try {
-          const cleanUrl = `${window.location.pathname}${window.location.hash || '#/my-base'}`;
-          window.history.replaceState(null, '', cleanUrl);
-        } catch {
-          // Ignore history errors
+      if (typeof window !== 'undefined') {
+        const hasSearchCode = window.location.search.includes('code=') || window.location.search.includes('error_description=');
+        const hasTokenHash = window.location.hash.includes('access_token=') || window.location.hash.includes('error_description=');
+        if (hasSearchCode || hasTokenHash) {
+          try {
+            const isRecoveryOrErr =
+              window.location.hash.includes('type=recovery') ||
+              window.location.search.includes('type=recovery') ||
+              window.location.hash.includes('error_description=') ||
+              window.location.search.includes('error_description=');
+            const fallbackHash = isRecoveryOrErr ? '#/join' : uid ? '#/my-base' : '#/join';
+            const cleanUrl = `${window.location.pathname}${fallbackHash}`;
+            window.history.replaceState(null, '', cleanUrl);
+          } catch {
+            // Ignore history errors
+          }
         }
       }
       initialDone = true;
@@ -1238,11 +1254,12 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { ok: false, error: msg };
     }
 
+    const authRedirectUrl = getGuildAuthRedirectUrl();
     const { data, error } = await sb.auth.signUp({
       email: payload.email.trim(),
       password: pw,
       options: {
-        emailRedirectTo: window.location.origin + window.location.pathname,
+        emailRedirectTo: authRedirectUrl,
         captchaToken: payload.captchaToken,
         data: {
           username: cleanUsername,
@@ -1315,7 +1332,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       type: 'signup',
       email: cleanEmail,
       options: {
-        emailRedirectTo: window.location.origin + window.location.pathname,
+        emailRedirectTo: getGuildAuthRedirectUrl(),
         captchaToken,
       },
     });
@@ -1376,7 +1393,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const { error } = await sb.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}${window.location.pathname}`,
+        redirectTo: getGuildAuthRedirectUrl(),
       },
     });
     if (error) {
@@ -1402,7 +1419,7 @@ export const GuildProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { ok: false, error: msg };
     }
     const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}${window.location.pathname}`,
+      redirectTo: getGuildAuthRedirectUrl(),
       captchaToken,
     });
     if (error) {

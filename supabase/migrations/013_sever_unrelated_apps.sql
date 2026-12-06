@@ -48,19 +48,11 @@ end $$;
 
 delete from auth.users where email is null and created_at < '2026-12-01'::timestamptz;
 
-alter table public.projects alter column image_url set default './images/project-solstice.jpg';
+alter table public.projects alter column image_url set default './images/projects-banner.jpg';
 
 update public.projects
-set slug = 'proj-solstice',
-    image_url = './images/project-solstice.jpg',
-    github_url = null,
-    demo_url = null
-where slug = 'proj-meadow';
-
-update public.projects
-set github_url = null,
-    demo_url = null
-where slug in ('proj-optix', 'proj-interconnect', 'proj-creature');
+set image_url = './images/projects-banner.jpg'
+where image_url like './images/project-%';
 
 update public.events
 set host_name = 'Guild Council'
